@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Tandem — a bubble list and composer chat prototype built with Framework7 and Puppertino." />
+    <title>Tandem — Chat</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="p-auto-dark-mode">
+    <div id="app" class="chat-root">
+      <div class="p-window chat-window" id="appWindow">
+        <h1 class="sr-only">Conversation with Maya Chen</h1>
+
+        <div class="page-content messages-content chat-body" id="chatBody" tabindex="-1">
+          <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Maya Chen"></div>
+        </div>
+
+        <footer class="chat-composer" id="composerDock">
+          <div id="textComposer">
+            <div class="toolbar messagebar chat-messagebar" id="chatMessagebar">
+              <div class="toolbar-inner">
+                <div class="toolbar-pane">
+                  <a href="#" class="link icon-only" id="moreBtn" role="button" aria-label="More actions" title="More">
+                    <i class="icon f7-icons" aria-hidden="true">plus_circle</i>
+                  </a>
+                </div>
+                <div class="messagebar-area">
+                  <textarea
+                    id="composerInput"
+                    class="resizable"
+                    placeholder="Message"
+                    aria-label="Message"
+                    rows="1"
+                  ></textarea>
+                </div>
+                <div class="toolbar-pane">
+                  <a href="#" class="link icon-only" id="composerAction" role="button" aria-label="Record a voice message" title="Record a voice message">
+                    <i class="icon f7-icons" id="composerActionIcon" aria-hidden="true">mic_fill</i>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="voice-panel" id="recordPanel" hidden></div>
+          <div class="voice-panel" id="previewPanel" hidden></div>
+        </footer>
+      </div>
+
+      <input type="file" id="imageInput" accept="image/*" multiple hidden />
+      <div class="sr-only" id="srLive" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+  </body>
+</html>

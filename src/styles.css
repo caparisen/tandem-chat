@@ -1,0 +1,779 @@
+/* Tandem — conversation prototype.
+   F7 supplies the page, Messages, Messagebar, Popover, Actions, Sheet and Icons.
+   Puppertino supplies the desktop window, buttons, fields and appearance tokens.
+   Only pieces neither framework provides are styled here. */
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--p-bg-secondary);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Layout: one mobile-like column. Puppertino's default window is the PC shell. */
+
+.chat-root {
+  /* F7's default 45% secondary label and #0088ff bubble fail WCAG AA on white.
+     Use the darker accessible blue and neutral grays, including dark mode. */
+  --f7-messages-title-text-color: #6e6e73;
+  --p-sys-blue: #0060c0;
+  --p-control-accent: #0060c0;
+  --voice-accent: #c81e2b;
+  --voice-stop-bg: #c81e2b;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+html:not(.dark) .chat-root {
+  --p-text-secondary: #6e6e73;
+}
+
+html.dark .chat-root {
+  --f7-messages-title-text-color: #a1a1a6;
+  --voice-accent: #ff6961;
+}
+
+.chat-window {
+  width: min(720px, 100%);
+  height: min(900px, 100%);
+}
+
+.chat-body.page-content {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: 0;
+}
+
+.chat-composer {
+  flex: none;
+}
+
+.chat-messagebar {
+  position: relative;
+}
+
+/* Narrow screens: the content fills the viewport; no desktop shell. */
+
+@media (max-width: 719.98px) {
+  .chat-root {
+    padding: 0;
+  }
+
+  .chat-window {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* Voice messages: an iMessage-style play button, waveform and duration.
+   The audio element is headless; it is the source for the custom controls. */
+
+.message.message-voice {
+  max-width: 86%;
+}
+
+.voice-message {
+  --voice-bubble-bg: var(--f7-message-received-bg-color);
+  --voice-foreground: var(--f7-message-received-text-color);
+  --voice-focus-color: var(--f7-message-received-text-color);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 272px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--f7-message-received-text-color);
+}
+
+.message.message-sent .voice-message {
+  --voice-bubble-bg: var(--f7-theme-color);
+  --voice-foreground: var(--f7-message-sent-text-color);
+  --voice-focus-color: var(--f7-message-sent-text-color);
+  color: var(--f7-message-sent-text-color);
+}
+
+.voice-message--preview {
+  --voice-bubble-bg: var(--f7-message-received-bg-color);
+  --voice-foreground: var(--f7-message-received-text-color);
+  --voice-focus-color: var(--f7-message-received-text-color);
+  width: 100%;
+  max-width: 360px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: var(--voice-bubble-bg);
+  color: var(--f7-message-received-text-color);
+}
+
+.voice-audio {
+  display: none;
+}
+
+.voice-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.voice-play {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--voice-foreground);
+  color: var(--voice-bubble-bg);
+  cursor: pointer;
+}
+
+.voice-message--preview .voice-play {
+  background: var(--f7-theme-color);
+  color: #fff;
+}
+
+.voice-play .f7-icons {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.voice-play:active,
+.voice-round:active,
+.voice-control:active {
+  transform: scale(0.95);
+}
+
+.voice-waveform {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.voice-wave-bg,
+.voice-wave-fg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.voice-wave-bg {
+  opacity: 0.36;
+}
+
+.voice-wave-fg {
+  clip-path: inset(0 calc(100% - var(--voice-progress, 0%)) 0 0);
+}
+
+.voice-bar {
+  flex: none;
+  width: 2px;
+  height: var(--voice-bar-height, 20%);
+  min-height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.voice-seek {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.voice-waveform:has(.voice-seek:focus-visible) {
+  outline: 2px solid var(--voice-focus-color);
+  outline-offset: 4px;
+}
+
+.voice-duration {
+  flex: none;
+  min-width: 34px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.voice-control {
+  appearance: none;
+  width: auto;
+  min-width: 44px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.message.message-sent .voice-control {
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.voice-control:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.voice-transcript {
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+
+.voice-transcript[hidden] {
+  display: none !important;
+}
+
+.message-media {
+  max-width: 86%;
+}
+
+.message .message-image img {
+  max-height: 300px;
+  width: auto;
+  object-fit: cover;
+}
+
+.message-media video {
+  display: block;
+  width: 260px;
+  max-width: 100%;
+  border-radius: 10px;
+  background: #000;
+}
+
+/* Touch targets: F7's 40px Messagebar icons and Puppertino's 34px touch
+   buttons sit below the 44px iOS minimum, so enlarge only their hit areas. */
+@media (max-width: 719.98px), (pointer: coarse) {
+  .chat-root .chat-messagebar .link.icon-only {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chat-root .chat-messagebar .messagebar-area textarea {
+    min-height: 44px;
+  }
+
+  .voice-control {
+    min-height: 44px;
+    padding: 8px 11px;
+  }
+
+  .voice-player {
+    min-height: 44px;
+  }
+
+  .voice-play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .voice-play .f7-icons {
+    font-size: 20px;
+  }
+
+  .voice-waveform {
+    height: 32px;
+  }
+
+  .voice-seek {
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+
+  .chat-root .p-button-touch {
+    min-height: 44px;
+  }
+
+  .camera-modes .button,
+  .chat-root .camera-head .link {
+    min-height: 44px;
+  }
+
+  .message .message-image img {
+    max-height: 240px;
+  }
+}
+
+/* Emoji popover: F7 supplies the surface, this is just the grid. */
+
+.popover.emoji-popover {
+  --f7-popover-width: min(304px, calc(100vw - 16px));
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  padding: 10px;
+}
+
+.emoji-btn {
+  appearance: none;
+  width: auto;
+  border: 0;
+  padding: 6px 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.chat-root .p-button {
+  width: auto;
+}
+
+@media (max-width: 719.98px), (pointer: coarse) {
+  .emoji-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Voice recording and preview: states F7 has no components for. */
+
+.voice-panel {
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--f7-messagebar-bg-color);
+  color: var(--f7-text-color, var(--p-text-primary));
+}
+
+.voice-record,
+.voice-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-voice {
+  display: flex;
+  justify-content: center;
+}
+
+.voice-record strong {
+  font-size: 15px;
+}
+
+.voice-record p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--p-text-secondary);
+}
+
+.record-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.record-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.voice-record--connecting .record-center {
+  align-items: flex-start;
+}
+
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.record-state {
+  color: var(--voice-accent);
+}
+
+.record-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--voice-accent);
+}
+
+.record-timer {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--voice-accent);
+}
+
+.record-waveform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  align-self: center;
+  width: min(100%, 280px);
+  height: 30px;
+}
+
+.record-bar {
+  flex: none;
+  width: 2px;
+  height: var(--voice-bar-height, 12%);
+  min-height: 2px;
+  border-radius: 999px;
+  background: var(--voice-accent);
+  transition: height 80ms linear;
+}
+
+.voice-record .record-live {
+  margin: 0;
+  min-height: 16px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-actions,
+.preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.preview-actions {
+  justify-content: flex-end;
+}
+
+.preview-actions .discard {
+  margin-right: auto;
+}
+
+.voice-round {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--p-text-primary) 12%, transparent);
+  color: var(--p-text-primary);
+  cursor: pointer;
+}
+
+.voice-round .f7-icons {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.voice-round--stop {
+  background: var(--voice-stop-bg);
+  color: #fff;
+}
+
+.voice-round--send {
+  background: var(--f7-theme-color);
+  color: #fff;
+}
+
+.voice-round:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.transcript-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-text-secondary);
+}
+
+.p-field.transcript-field {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  resize: none;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+
+/* Camera: F7 Sheet, with only the live preview and capture controls styled. */
+
+.sheet-modal.camera-sheet {
+  --f7-sheet-height: min(620px, 90dvh);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  max-width: 560px;
+}
+
+.camera-content.page-content {
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.camera-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.camera-head strong {
+  font-size: 17px;
+}
+
+.camera-head .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 56dvh;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.camera-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+  transform: scaleX(-1);
+}
+
+.camera-stage[data-facing="environment"] .camera-preview {
+  transform: none;
+}
+
+.camera-loading,
+.camera-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  text-align: center;
+}
+
+.camera-error p {
+  max-width: 320px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.camera-error-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.camera-error {
+  background: var(--p-bg-primary);
+  color: var(--p-text-primary);
+}
+
+.camera-rec-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+}
+
+.camera-rec-badge strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-review {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.camera-review img,
+.camera-review video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.camera-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.camera-modes {
+  width: 100%;
+}
+
+.camera-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 60px;
+}
+
+.camera-shutter {
+  appearance: none;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 3px solid var(--p-text-primary);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.camera-shutter > span {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--p-text-primary);
+}
+
+.camera-shutter.is-recording {
+  border-color: var(--p-sys-red);
+}
+
+.camera-shutter.is-recording > span {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--p-sys-red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-bar {
+    transition: none;
+  }
+
+  .voice-play:active,
+  .voice-round:active,
+  .voice-control:active {
+    transform: none;
+  }
+}
+
+/* Focus rings for custom controls. Framework controls keep their own. */
+
+.voice-control:focus-visible,
+.voice-play:focus-visible,
+.voice-round:focus-visible,
+.emoji-btn:focus-visible,
+.camera-shutter:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 2px;
+}
+
+.voice-message .voice-control:focus-visible,
+.voice-message .voice-play:focus-visible {
+  outline-color: var(--voice-focus-color);
+}
