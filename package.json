@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Tandem — a responsive chat interface prototype built with Framework7 Core and Puppertino.",
-  "homepage": "https://caparisen.github.io/tandem-chat/",
+  "homepage": "https://benisen.com/tandem-chat/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/caparisen/tandem-chat.git"

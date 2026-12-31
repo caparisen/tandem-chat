@@ -6,7 +6,7 @@ The page contains exactly what a mobile conversation screen needs: **a bubble li
 
 Voice messages now use an **iMessage-inspired custom player and recorder**: round play/pause buttons, measured waveforms, scrubbable progress, a red live recording waveform, pause/resume, and a preview before sending.
 
-**Live demo:** https://caparisen.github.io/tandem-chat/
+**Live demo:** https://benisen.com/tandem-chat/
 
 ![Desktop light](docs/screenshots/desktop-light.png)
 
@@ -32,7 +32,7 @@ A production build is included in `dist/`. Vite uses a relative base, so the bui
 
 GitHub Pages deploys `main` automatically through [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml). The workflow installs dependencies with `npm ci`, runs `npm run build`, and publishes `dist/` with the official GitHub Pages Actions.
 
-The live URL is **https://caparisen.github.io/tandem-chat/**.
+The live URL is **https://benisen.com/tandem-chat/** (GitHub Pages, served through the account's custom domain). The `caparisen.github.io/tandem-chat/` URL redirects there.
 
 ## Scope and design decisions
 
