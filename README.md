@@ -4,7 +4,7 @@ A responsive, conversation-only chat prototype built with **Framework7 Core 9.4.
 
 The page contains exactly what a mobile conversation screen needs: **a bubble list and a composer**. There is no conversation list, chat header, details panel, sidebar, title bar or window chrome beyond Puppertino's window surface on wide screens.
 
-Voice messages now use an **iMessage-inspired custom player and recorder**: round play/pause buttons, measured waveforms, scrubbable progress, a red live recording waveform, pause/resume, and a preview before sending.
+Voice messages now follow the supplied **iOS 27 iMessage reference**: a compact recording capsule, a stop-to-preview capsule with `+ duration` to continue the same recording, a speed pill that appears only during playback, a four-option speed menu, and separate idle/playing time states.
 
 **Live demo:** https://benisen.com/tandem-chat/
 
@@ -36,7 +36,7 @@ The live URL is **https://benisen.com/tandem-chat/** (GitHub Pages, served throu
 
 ## Scope and design decisions
 
-`prototype.md` asks for the composer to support images and camera capture, while also limiting information types to text and voice. The implementation resolves that as follows:
+[`prototype.md`](prototype.md) asks for the composer to support images and camera capture, while also limiting information types to text and voice. The implementation resolves that as follows:
 
 - **The seeded conversation and all information cards use text and voice only.** The thread contains three text bubbles and one received voice note. The earlier location, contact, file, poll, event, cost-split, plan and album cards are gone.
 - **The composer still supports photo and camera capture**, because those are explicit composer requirements. Photos use Framework7's native `.message-image` bubble. Captured video uses a minimal native `<video controls>` bubble because F7 has no equivalent default video-message component.
@@ -51,36 +51,46 @@ Only text, voice, photo and video bubbles exist. A message has no footer, delive
 
 ## Voice messages and recording
 
-The voice surface follows the current iMessage model: a **play button, waveform and duration** in each bubble, and a **red recording state** with cancel, pause/resume and stop controls. The player is custom because neither Framework7 nor Puppertino provides a voice-message player or recorder.
+The voice surface follows the supplied iOS 27 Messages recording: a **compact red recording capsule**, a **stop-to-preview capsule** with a separate discard X and `+ duration` continue control, a speed pill that appears only while a message is playing, and a **four-option speed menu**. The player and recorder are custom because neither Framework7 nor Puppertino provides a voice-message component.
 
-| Voice message playing | Sent voice and reply | Preview before sending |
+| Voice message playing | Speed menu | Sent voice and reply |
 | --- | --- | --- |
-| ![Voice message playing](docs/screenshots/voice-playing.png) | ![Sent voice and reply](docs/screenshots/voice-sent.png) | ![Voice preview](docs/screenshots/voice-preview.png) |
-| **Voice recording** | **Recording paused** | **Camera** |
-| ![Voice recording](docs/screenshots/voice-recording.png) | ![Recording paused](docs/screenshots/voice-paused.png) | ![Camera](docs/screenshots/camera-live.png) |
+| ![Voice message playing](docs/screenshots/voice-playing.png) | ![Speed menu](docs/screenshots/voice-speed-menu.png) | ![Sent voice and reply](docs/screenshots/voice-sent.png) |
+| **Voice recording** | **Preview before sending** | **Editable transcript** |
+| ![Voice recording](docs/screenshots/voice-recording.png) | ![Voice preview](docs/screenshots/voice-preview.png) | ![Editable transcript](docs/screenshots/voice-transcript.png) |
 
 ### Player
 
-- A round play/pause button, a 32-bar waveform, a duration label and a compact secondary row for speed and transcript.
-- Waveform shapes for the two bundled WAV files are computed from their actual amplitudes. Recorded notes use live microphone RMS levels, so the waveform matches the recording rather than being random decoration.
-- **Scrub** by clicking or dragging the waveform. An invisible native range input sits over the bars, preserving touch dragging and keyboard arrow/Home/End support.
-- **Speed** cycles through **1× / 1.5× / 2×** and persists on each message, including after sending a recording.
-- **Transcript** is a disclosure. Received notes start with **Transcribe**; after a short simulated processing delay they show the text with **Hide text / Show text**. Sent notes already have their transcript and show it on demand. Opening the transcript updates the bubble in place, so playback continues uninterrupted.
+- A round play/pause button, a 32-bar waveform, an accessible duration state and a compact time slot. Waveform shapes for the two bundled WAV files are computed from their actual amplitudes; recorded notes use live microphone RMS levels.
+- **Idle**: the bubble shows the total in two-digit-minute form, such as `00:06`.
+- **Playing**: the total is replaced by the speed pill (`1×`, plus any speed the user chose) and the elapsed time (`00:00`). The waveform shows a progress layer and a vertical playhead. When playback pauses or ends, the pill and elapsed time disappear and the total returns.
+- **Scrub** by clicking or dragging the waveform on touch, mouse or pen. An invisible native range input sits over the bars and provides keyboard arrows, Home and End as well as `aria-valuetext` such as `00:03 of 00:15`.
+- **Speed** opens an F7 Popover menu with **1× / 1.25× / 1.5× / 2×** and a checkmark beside the current value. It replaces the previous cycling button. While playback is paused the speed pill is hidden and removed from the accessibility tree. Closing the menu with Escape or selection returns focus to the pill when the pill is still visible.
+- **Transcript** is a small underlined disclosure inside the bubble. Received notes start with **Transcribe**; after a short simulated processing delay they can be shown and hidden. Sent notes show **Show text / Hide text**. Opening or closing the transcript updates the bubble in place, so playback is not interrupted.
 - Only one voice message plays at a time. Starting a recording or opening the camera pauses any playing voice.
 - When a voice note finishes, the player resets to the start and restores the play affordance.
-- The control names follow state: `Play voice message` → `Pause voice message`; the slider exposes the current and total time through `aria-valuetext`.
+- Control names follow state: `Play voice message` / `Pause voice message`. The range exposes current and total time through `aria-valuetext`.
 
 ### Recorder and preview
 
-1. With an empty composer, tapping the microphone requests the stream and starts recording immediately. The limit is 2:00.
-2. The recording row shows a red live waveform, recording state, elapsed timer and the spoken transcript status. **Cancel (X)**, **Pause**, and **Stop** are circular controls. This differs from the text-only composer controls and follows iMessage's recording language.
-3. **Pause** freezes the timer, level meter and MediaRecorder; **Resume** continues the same clip. Stopping directly from paused still produces a preview.
-4. Stopping opens a preview inside the composer. Its blue play button uses the same measured waveform and supports scrubbing and speed changes before sending.
-5. The preview can **Discard (X)**, **Send as text**, or **Send voice** with the blue up arrow. The transcript stays editable; **Send as text** enables only when that field has content.
-6. Live transcription uses the browser's `SpeechRecognition` / `webkitSpeechRecognition` where available. If it is unavailable or fails, the user can type the transcript or still send the voice note.
-7. The seed and reply voice notes ship with transcripts so the receive-side Transcribe flow works consistently in every browser.
+1. With an empty composer, the waveform button requests the stream and starts recording immediately. **More → Audio** starts the same recorder. The limit is 2:00.
+2. Recording is one compact pill: a red 48-bar live waveform, a red timer and a red square stop button. There is **no title, cancel button, pause button or live-caption row**, matching the reference. The composer text field and its keyboard remain the only text surface.
+3. **Stop** freezes the timer and meter, detaches speech recognition, pauses the `MediaRecorder`, flushes pending audio data and builds a preview from the chunks captured so far. The stream and paused recorder stay alive.
+4. The preview keeps **X outside the capsule**. Inside are the play/pause button, waveform and playhead, a `+ duration` pill and the send arrow. Tapping `+ duration` resumes the **same recording**; stopping again builds a new preview snapshot with the longer elapsed time. No explicit Pause control is needed: stop, preview and continue cover that flow, as in the reference.
+5. The preview has no speed pill. When preview playback runs, `+ duration` is replaced by the elapsed time; pausing restores it. The preview can be discarded with X, sent as text, or sent as voice.
+6. Under the capsule, a compact **Transcript** disclosure is collapsed by default. Expanded, it shows an editable field and **Send as text**. Transcript edits survive collapse/expand and are also preserved when the recording continues. Send as text is disabled while the field is empty.
+7. Sending voice stops the recorder for the last time, creates the final blob URL from all recorded segments, adds the blue sent bubble and plays no audio automatically. Sending as text or discarding revokes the preview blob; a sent voice blob stays valid.
+8. Live transcription uses the browser's `SpeechRecognition` / `webkitSpeechRecognition` where available. If it is unavailable or fails, the user can type the transcript or still send the voice note.
+9. The seed and reply voice notes ship with transcripts so the receive-side Transcribe flow works consistently in every browser.
 
-iMessage is the reference for the composition and interaction model, not a pixel-for-pixel clone. The prototype keeps explicit, discoverable controls for the prototype requirements: speed is a visible cycle instead of a press-and-hold gesture, and transcription is an explicit disclosure instead of automatic text. A stopped preview can be sent or discarded; extending that same clip after returning to preview is not implemented.
+### Reference choices
+
+The supplied recording is the iOS 27 Messages reference for this iteration. A few deliberate decisions keep the prototype aligned with its own requirements:
+
+- **Blue iMessage theme, not green.** The reference uses green bubbles because that conversation is SMS/RCS. iMessage uses blue, so the project keeps its accessible blue theme and does not turn the whole conversation green.
+- **Transcript disclosure remains.** The prototype requirements include send-as-text and receiver transcription. The reference has no transcript UI, so this is added as a compact disclosure under the preview and a small text control in the bubble.
+- **No fake Keep button.** iOS keeps audio messages available for a limited time, but this prototype has no server-side audio expiry model. Nothing pretends to extend an expiry that does not exist.
+- **No system keyboard or Control Center.** The reference's iOS keyboard and system Now Playing surface are OS-level UI, not part of a web page. The page only tracks the visual viewport so its composer stays above a real keyboard on mobile.
 
 ## What works
 
@@ -95,11 +105,12 @@ iMessage is the reference for the composition and interaction model, not a pixel
 
 - F7 `Messagebar` with its default toolbar layout, auto-growing textarea and attachment strip.
 - **Text**: `Enter` sends on a desktop pointer; `Shift+Enter` inserts a newline. On a coarse pointer, `Enter` inserts a newline and `Ctrl/Cmd+Enter` sends. `Ctrl/Cmd+Enter` always sends.
-- **Primary action**: microphone when the composer is empty, send arrow when text or attachments are staged.
+- **Primary action**: the waveform icon when the composer is empty and no attachment is staged; the send arrow when there is content. The empty-composer action is labelled **Record a voice message**.
 - **Photo Library**: multi-select local images through the hidden native file input. Up to six items can be staged, previewed and removed in F7's default attachment strip. Text and media can be sent together; each media item is its own bubble, followed by the text bubble.
-- **More (`+`)**: Photo Library, Camera, Emoji and Location. On a phone-width viewport it opens F7's grid Action Sheet; from 720px up it opens the Actions popover. The choice is recalculated each time from the viewport width, and closing uses F7's own modal cleanup.
+- **More (`+`)**: Photo Library, Camera, Emoji, Audio and Location. On a phone-width viewport it opens F7's grid Action Sheet; from 720px up it opens the Actions popover. The choice is recalculated each time from the viewport width, and closing uses F7's own modal cleanup.
 - **Camera**: an F7 `Sheet` with live preview, front/rear flip, Photo/Video segment, capture, review, Retake and Use. Photos are captured through a canvas; videos use `MediaRecorder`, are capped at 60 seconds, and support audio when the microphone is available.
 - **Emoji**: an F7 `Popover` anchored to `+` with a 48-emoji grid. Tapping inserts at the saved caret and returns focus to the textarea; the popover remains open for multiple picks. Outside click or Escape closes it.
+- **Audio (More)**: a second entry point to the same compact recording capsule when the text composer is empty.
 - **Location**: opens the second width-appropriate F7 Actions menu with three places; selecting one sends a text bubble and a mock reply.
 - **Errors**: microphone and camera permission failures have specific copy, inline retry and cancel paths. A failed camera also offers **Choose a photo**, which closes the sheet and opens the native image picker.
 
@@ -109,27 +120,27 @@ Most of the screen is library markup and library CSS:
 
 - **Framework7 9.4.0**: `App`, `Messages`, `Messagebar` (including default attachments), `Actions` / Action Sheet, `Popover`, `Sheet` and Framework7 Icons.
 - **Puppertino 2.0.0**: the `p-window` desktop/tablet shell, `p-button` and `p-button-touch`, `p-field`, `p-auto-dark-mode`, system colors and light/dark surfaces.
-- F7 APIs, parameters and markup were checked against the official MCP server at `https://framework7.io/mcp/` and the installed 9.4.0 source. No F7 markup was written from memory.
+- F7 APIs, parameters and markup in this prototype were checked against the official MCP server at `https://framework7.io/mcp/` and the installed 9.4.0 source during the earlier implementation. This voice iteration reuses those verified components; the speed menu uses the same F7 Popover surface as the emoji picker.
 - The Puppertino agent skill and its references were consulted for component markup, tokens, spacing, focus, contrast, dark mode and motion.
 
-Custom CSS is **779 lines / 13.8 KB** unminified (about **3.4 KB gzip**). The bundled CSS is about 931 KB raw / 136 KB gzip and the JS is about 843 KB raw / 224 KB gzip, dominated by the complete Framework7 and Puppertino libraries. The build warning about chunks over 500 KB is expected for this prototype; no code splitting or tree-shaking of the libraries was added.
+Custom CSS is **1,040 lines / 19.1 KB** unminified (about **4.3 KB gzip**). The bundled CSS is about 935 KB raw / 137 KB gzip and the JS is about 849 KB raw / 225 KB gzip, dominated by the complete Framework7 and Puppertino libraries. The build warning about chunks over 500 KB is expected for this prototype; no code splitting or tree-shaking of the libraries was added.
 
 The custom layer is limited to what F7 and Puppertino do not supply:
 
 - single-column layout and the full-bleed phone layout;
-- the iMessage-inspired voice player, waveform, transcript disclosure, recorder and preview;
+- the iOS 27-style voice player, waveform, play-state time slot, speed menu, transcript disclosure, recorder and preview;
 - the camera sheet's live stage, review state and shutter;
 - the emoji grid and the minimal video-message player;
 - touch hit areas and accessibility tokens described below.
 
-F7's text and image bubble shapes, grouping, tails, messagebar, action sheets, popovers, sheets and icons, and Puppertino's buttons, fields, window and dark-mode surfaces are not restyled. The voice player is the largest custom component because F7 and Puppertino have no equivalent audio player or recorder.
+F7's text and image bubble shapes, grouping, tails, messagebar, action sheets, popovers, sheets and icons, and Puppertino's buttons, fields, window and dark-mode surfaces are not restyled. The voice player and recorder are the largest custom components because F7 and Puppertino have no equivalent.
 
 The few departures from stock colors and sizes are functional, not cosmetic:
 
 - F7's stock `#0088ff` with white text is 3.52:1, and Puppertino's stock primary fill is the same. The shared blue is set to **`#0060c0`**, which passes AA for white text and for the blue text used on translucent controls. This is done through the F7 primary-color config and Puppertino color tokens.
 - F7's 45% gray day heading and Puppertino's 50% black secondary text are too light for small text on white. Accessible neutral grays replace them, including a dark-mode value. Puppertino's secondary token is only overridden in light mode.
-- The recording accent uses accessible red values for the timer and waveform, and the stop button uses a darker red so its white icon passes AA.
-- On phone-width or coarse-pointer layouts, F7's 40px messagebar icon buttons, F7's smaller voice controls and Puppertino's 34px touch buttons are enlarged to **44px** hit targets, the iOS minimum. On coarse-pointer tablets this applies even when the wider two-mode layout is active.
+- The recording accent uses accessible red values for the timer and waveform; the stop glyph uses the same accessible red over a translucent red fill instead of a white glyph on solid red.
+- On phone-width or coarse-pointer layouts, F7's 40px messagebar icon buttons and Puppertino's 34px touch buttons are enlarged to **44px** hit targets. The compact `+ duration`, `1×` speed pill and Transcript controls keep their small visuals but add an invisible hit area so their effective target is still 44px.
 
 ## Responsive behaviour
 
@@ -139,24 +150,25 @@ The few departures from stock colors and sizes are functional, not cosmetic:
 | `≥ 720px` | The conversation sits in a centered Puppertino window, up to 720 × 900px. Actions use F7's popover. |
 | Coarse pointer at any width | The layout still follows width, but touch targets use the 44px rules. |
 
-- Width switching is dynamic: resizing across 720px changes the Actions presentation on the next open. This logic intentionally branches on viewport width rather than F7's device-desktop detection.
-- Widths 320, 360, 390, 768, 1024, 1440 and 1920 were checked for overflow, docked composer, voice player fit, target sizes and browser errors.
-- At 320px the voice bubble, recorder and preview all stay inside the viewport. The preview actions and all round recorder controls remain at least 44px on touch.
-- Touch, mouse and stylus were exercised. Stylus checks used Chrome DevTools events with `pointerType: 'pen'`; the pen played, paused, scrubbed, changed speed, recorded and sent a voice note.
+- Width switching is dynamic: resizing across 720px changes the surface and the Actions presentation on the next open. This logic intentionally branches on viewport width rather than F7's device-desktop detection.
+- Checked widths: **320, 360, 390, 768 (PC and touch), 1024, 1440 and 1920**. Automated layout checks cover page overflow, bubble fit, waveform width, preview fit and the full recorder/preview flow at each width.
+- At 320px the voice bubble, recorder, preview actions, speed menu and expanded transcript all stay inside the viewport. The preview capsule keeps its own width even with the outside discard button.
+- Touch, mouse and stylus were exercised. Touch dragging uses the native range over the waveform; mouse dragging was checked separately. Stylus checks used Chrome DevTools events with `pointerType: 'pen'` for play, speed, record, stop and send.
 - The visual viewport height is tracked so the composer stays above the on-screen keyboard. Safe-area insets are respected.
 - Dark mode follows the operating system automatically via Framework7 `darkMode: 'auto'` and Puppertino `p-auto-dark-mode`. There is no manual theme switch.
-- Framework7, Puppertino and the voice layer include reduced-motion handling. The custom waveform transition and press scaling are disabled when `prefers-reduced-motion` is set.
+- Framework7, Puppertino and the voice layer include reduced-motion handling. The custom waveform transition, disclosure chevron rotation and press scaling are disabled when `prefers-reduced-motion` is set.
 
 ## Accessibility and verification
 
-- Accessible names are provided for icon-only controls, audio players, the transcript field and the emoji grid. Voice buttons keep their visible label in their accessible name and update it when speed or transcript state changes.
-- The waveform scrubber is a native range input with a descriptive label and an `aria-valuetext` such as `0:03 of 0:15`. Focus-visible styling lands on the waveform, not the invisible native thumb.
-- The transcript control is wired with `aria-controls`; once transcription is available it also exposes `aria-expanded`. The voice groups are labelled **Sent voice message**, **Received voice message** or **Recording preview**.
-- A polite live region announces sent messages, staged photos, recording start/pause/resume and transcript state. The conversation is a labelled `role="log"`.
-- Custom controls keep a visible `:focus-visible` ring. Escape closes F7 Actions, the emoji popover and the camera sheet.
-- Automated `axe-core` checks reported **0 WCAG A/AA violations in 17 states**: desktop/mobile light and dark, mobile voice playing, transcribing and transcript-visible, mobile Action Sheet, emoji popover, camera live, recording, paused recording, preview, preview with transcript, microphone error, camera error and the desktop Actions popover.
-- Automated Chrome checks covered: voice play/pause, waveform click/drag seeking, range keyboard semantics, speed, transcript disclosure during playback, record pause/resume, stop-from-paused, preview play and scrub before sending, send as voice, send as text, discard, single-audio handoff, permission errors, text/emoji/location/photos, camera photo and video capture, attachment deletion, dynamic resizing, dark mode, reduced-motion markup and stylus input.
-- The dark and light screens were captured from the final production build.
+- Accessible names are provided for icon-only controls, audio players, the transcript field, speed options and the emoji grid. Icon-only voice actions name their result: `Play voice message`, `Stop recording and preview`, `Discard recording`, `Send voice message`.
+- The speed control exposes `aria-haspopup="menu"` and `aria-expanded`; its menu uses `role="menu"` with four `role="menuitemradio"` buttons and `aria-checked`. Arrow keys, Home, End, Enter and Escape work in the menu.
+- The waveform scrubber is a native range input with a descriptive label and an `aria-valuetext` such as `00:03 of 00:15`. Focus-visible styling lands on the waveform, not the invisible native thumb.
+- Transcript controls are wired with `aria-controls`; once transcription is available they also expose `aria-expanded`. The preview uses a disclosure with the same semantics. Voice groups are labelled **Sent voice message**, **Received voice message** or **Recording preview**.
+- A polite live region announces sent messages, staged photos, recording start, stop-to-preview and resume, and transcript state. The conversation is a labelled `role="log"`.
+- Custom controls keep a visible `:focus-visible` ring. Escape closes F7 Actions, the emoji popover, the speed menu and the camera sheet. After a keyboard-focused speed menu closes, focus returns to the speed pill while it is visible.
+- Automated `axe-core` checks reported **0 WCAG A/AA violations in 17 states**: light and dark initial conversation, playing, speed menu, transcript visible, recording capsule, preview capsule and expanded preview transcript (14), desktop initial and desktop playing-with-menu (2), and the dark microphone permission-error state (1).
+- Automated checks passed **574 assertions** across five suites: 110 for the new voice chain, 6 for touch/mouse scrubbing, 44 for the text/emoji/location/photo/camera regression, 404 for responsive layout, touch targets and dynamic resizing, and 10 for decoding the finalized two-segment recording with ffmpeg. A separate stylus smoke test also played, changed speed, recorded and sent.
+- Every screenshot in this README was captured from the final production build.
 
 ## Stack and files
 
@@ -175,6 +187,7 @@ public/media/               Two locally generated demo voice notes
 public/favicon.svg          Original app mark
 docs/screenshots/           Captures from the final production build
 dist/                       Production build
+.github/workflows/          GitHub Pages build and deploy workflow
 ```
 
 ## Prototype limits
@@ -182,16 +195,18 @@ dist/                       Production build
 - Everything is in memory. Refreshing resets the conversation and any staged attachments.
 - Replies are local mocks. There is no account, network service, delivery status or persistence.
 - Attachments use temporary object URLs. Photos and videos are not uploaded and are revoked when removed or sent.
-- Speech recognition depends on the browser. Chrome and Edge are the best targets; when unavailable, the editable transcript and send-as-text fallback still work.
+- Speech recognition depends on the browser. Chrome and Edge are the best targets; when unavailable or not permitted, the editable transcript and send-as-text fallback still work.
 - The receive-side **Transcribe** action reveals a bundled transcript after a short simulated delay; it is not live speech processing of the WAV file.
-- Recording audio comes from MediaRecorder. Its container and codecs depend on the browser; Chrome reports a provisional duration before the recorded stream is fully indexed, so the UI displays the measured elapsed length and updates it when media metadata becomes available.
+- Recording audio comes from `MediaRecorder`. The stop-to-preview flow relies on its `pause()` / `resume()` support and on the browser emitting playable partial chunks. The automated verification for this iteration was done in Chrome; browsers that cannot pause and resume get an explicit retry error instead of a broken preview. Chrome reports a provisional or infinite duration for WebM recordings until the stream is fully indexed, so the UI displays the measured elapsed length.
 - Video playback and capture controls are the browser's native controls; the voice player is custom and no native audio controls are shown.
 - Location is a text selection from three sample places. No geolocation permission or external map request is made.
 - One English-language conversation with Maya Chen. No conversation list or multi-thread routing.
-- iMessage-specific gestures are intentionally not copied: playback speed is a visible cycle control, receive-side transcription is an explicit action, and a recording cannot be extended after it has stopped into the preview.
+- An explicit recording Pause control is intentionally absent. As in the reference, stop shows a preview and `+ duration` continues the same recording.
+- iMessage's **Keep**/expiry flow is not implemented because the prototype has no audio-expiry server or retention model, and the system keyboard / Control Center Now Playing surface is OS-level UI outside the web page.
+- The preview Transcript disclosure is additional to the reference, to satisfy the prototype's send-as-text and receiver-transcription requirements.
 
 ## Credits
 
 - [Framework7](https://framework7.io/), [Puppertino](https://puppertino.com/) and Framework7 Icons provide the interface foundation.
-- Voice-message behavior was referenced against [Apple Support: send and receive audio messages in Messages on iPhone](https://support.apple.com/guide/iphone/send-and-receive-audio-messages-iph2e42d3117/ios) and [How-To Geek: how to send a voice message on an iPhone](https://www.howtogeek.com/how-to-send-a-voice-message-on-an-iphone/).
+- Voice-message behavior was referenced against the supplied iOS 27 recording and [Apple Support: send and receive audio messages in Messages on iPhone](https://support.apple.com/guide/iphone/send-and-receive-audio-messages-iph2e42d3117/ios).
 - The two demo voice notes and the favicon were generated locally for this prototype.

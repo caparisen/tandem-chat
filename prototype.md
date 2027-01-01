@@ -8,3 +8,4 @@
 
 8. 最大限度使用 Framework7、puppertino 的默认样式；只有你发现默认样式无法handle 时才加样式。不要尝试为了单纯美化而修改样式，Framework7/puppertino/apple 的设计师不是你可以碰瓷的
 9. 信息类型只需要显示文字和语音即可
+10. 参考 imessage 的实现，包括录音、播放，ui和ux

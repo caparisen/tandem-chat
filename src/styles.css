@@ -94,8 +94,9 @@ html.dark .chat-root {
   }
 }
 
-/* Voice messages: an iMessage-style play button, waveform and duration.
-   The audio element is headless; it is the source for the custom controls. */
+/* Voice messages: an iMessage-style play button, waveform, playback time and
+   a speed menu that appears only while the message is playing. The audio
+   element is headless; it is the source for the custom controls. */
 
 .message.message-voice {
   max-width: 86%;
@@ -108,30 +109,33 @@ html.dark .chat-root {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 272px;
+  width: min(232px, calc(86vw - 46px));
   max-width: 100%;
   min-width: 0;
-  color: var(--f7-message-received-text-color);
+  color: var(--voice-foreground);
 }
 
 .message.message-sent .voice-message {
   --voice-bubble-bg: var(--f7-theme-color);
   --voice-foreground: var(--f7-message-sent-text-color);
   --voice-focus-color: var(--f7-message-sent-text-color);
-  color: var(--f7-message-sent-text-color);
+  color: var(--voice-foreground);
 }
 
 .voice-message--preview {
-  --voice-bubble-bg: var(--f7-message-received-bg-color);
-  --voice-foreground: var(--f7-message-received-text-color);
-  --voice-focus-color: var(--f7-message-received-text-color);
-  width: 100%;
-  max-width: 360px;
-  padding: 8px 12px;
-  box-sizing: border-box;
-  border-radius: 18px;
-  background: var(--voice-bubble-bg);
-  color: var(--f7-message-received-text-color);
+  --voice-bubble-bg: transparent;
+  --voice-foreground: currentColor;
+  --voice-focus-color: currentColor;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
 }
 
 .voice-audio {
@@ -142,7 +146,12 @@ html.dark .chat-root {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 36px;
+}
+
+.voice-message--preview .voice-player {
+  flex: 1;
+  min-width: 0;
 }
 
 .voice-play {
@@ -158,11 +167,18 @@ html.dark .chat-root {
   background: var(--voice-foreground);
   color: var(--voice-bubble-bg);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .voice-message--preview .voice-play {
-  background: var(--f7-theme-color);
-  color: #fff;
+  width: 44px;
+  height: 44px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: currentColor;
+}
+
+.voice-message--preview .voice-play .f7-icons {
+  font-size: 20px;
 }
 
 .voice-play .f7-icons {
@@ -171,8 +187,7 @@ html.dark .chat-root {
 }
 
 .voice-play:active,
-.voice-round:active,
-.voice-control:active {
+.voice-round:active {
   transform: scale(0.95);
 }
 
@@ -191,7 +206,7 @@ html.dark .chat-root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
+  gap: 1px;
   pointer-events: none;
 }
 
@@ -204,12 +219,26 @@ html.dark .chat-root {
 }
 
 .voice-bar {
-  flex: none;
-  width: 2px;
+  flex: 1 1 0;
+  width: auto;
+  max-width: 2px;
+  min-width: 1px;
   height: var(--voice-bar-height, 20%);
   min-height: 2px;
   border-radius: 999px;
   background: currentColor;
+}
+
+.voice-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--voice-progress, 0%);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 999px;
+  background: currentColor;
+  pointer-events: none;
 }
 
 .voice-seek {
@@ -234,59 +263,219 @@ html.dark .chat-root {
   outline-offset: 4px;
 }
 
-.voice-duration {
+.voice-time-slot {
   flex: none;
-  min-width: 34px;
-  font-size: 12px;
-  font-weight: 500;
+  min-width: 44px;
+  min-height: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
   line-height: 1;
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.voice-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+.voice-message--preview .voice-time-slot {
+  min-height: 32px;
 }
 
-.voice-control {
+.voice-speed-pill {
   appearance: none;
+  position: relative;
+  display: none;
+  align-items: center;
+  justify-content: center;
   width: auto;
   min-width: 44px;
-  min-height: 28px;
-  padding: 4px 9px;
+  min-height: 24px;
+  padding: 2px 6px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, currentColor 11%, transparent);
+  background: color-mix(in srgb, currentColor 18%, transparent);
   color: inherit;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.message.message-sent .voice-control {
-  background: rgba(0, 0, 0, 0.16);
+.voice-speed-pill::after {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
 }
 
-.voice-control:disabled {
-  opacity: 0.55;
+.voice-message.is-playing .voice-speed-pill {
+  display: inline-flex;
+}
+
+.voice-total {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-elapsed {
+  display: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-message.is-playing .voice-total,
+.voice-message.is-playing .voice-resume {
+  display: none;
+}
+
+.voice-message.is-playing .voice-elapsed {
+  display: block;
+}
+
+.voice-resume {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: auto;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.voice-resume::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.voice-resume-plus {
+  display: inline-flex;
+  align-items: center;
+}
+
+.voice-resume-plus .f7-icons {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.voice-play:disabled,
+.voice-resume:disabled,
+.voice-round:disabled {
+  opacity: 0.45;
   cursor: default;
+}
+
+.voice-transcript-toggle {
+  appearance: none;
+  align-self: flex-start;
+  width: auto;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .voice-transcript {
   font-size: 13px;
   line-height: 1.35;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .voice-transcript[hidden] {
   display: none !important;
 }
 
+/* The speed popover is an F7 Popover surface; only the four-item menu inside
+   it is custom. The selected item mirrors iOS's checkmark menu. */
+
+.popover.voice-speed-popover {
+  --f7-popover-width: 224px;
+  width: 224px;
+}
+
+.voice-speed-popover .popover-inner {
+  padding: 0;
+}
+
+.voice-speed-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.voice-speed-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--p-text-primary);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .voice-speed-option:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+}
+
+.voice-speed-option[aria-checked='true'] {
+  background: color-mix(in srgb, var(--f7-theme-color) 16%, transparent);
+}
+
+.voice-speed-check {
+  flex: none;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.voice-speed-check .f7-icons {
+  font-size: 17px;
+  line-height: 1;
+}
 .message-media {
   max-width: 86%;
 }
@@ -307,6 +496,7 @@ html.dark .chat-root {
 
 /* Touch targets: F7's 40px Messagebar icons and Puppertino's 34px touch
    buttons sit below the 44px iOS minimum, so enlarge only their hit areas. */
+
 @media (max-width: 719.98px), (pointer: coarse) {
   .chat-root .chat-messagebar .link.icon-only {
     min-width: 44px;
@@ -315,11 +505,6 @@ html.dark .chat-root {
 
   .chat-root .chat-messagebar .messagebar-area textarea {
     min-height: 44px;
-  }
-
-  .voice-control {
-    min-height: 44px;
-    padding: 8px 11px;
   }
 
   .voice-player {
@@ -345,6 +530,10 @@ html.dark .chat-root {
     transform: translateY(-50%);
   }
 
+  .voice-transcript-toggle {
+    min-height: 44px;
+  }
+
   .chat-root .p-button-touch {
     min-height: 44px;
   }
@@ -358,7 +547,6 @@ html.dark .chat-root {
     max-height: 240px;
   }
 }
-
 /* Emoji popover: F7 supplies the surface, this is just the grid. */
 
 .popover.emoji-popover {
@@ -395,10 +583,13 @@ html.dark .chat-root {
   }
 }
 
-/* Voice recording and preview: states F7 has no components for. */
+/* Voice recording and preview: compact iMessage capsules for states F7 has no
+   components for. The surrounding composer surface remains F7's. */
 
 .voice-panel {
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  --voice-capsule-bg: color-mix(in srgb, var(--p-text-primary) 7%, var(--f7-messagebar-bg-color));
+  --voice-capsule-foreground: var(--p-text-primary);
+  padding: 8px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--f7-messagebar-bg-color);
   color: var(--f7-text-color, var(--p-text-primary));
 }
@@ -410,9 +601,108 @@ html.dark .chat-root {
   gap: 8px;
 }
 
-.preview-voice {
+.voice-preview {
+  gap: 8px;
+}
+
+.voice-preview-row {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.voice-capsule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 2px 2px 2px 14px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--voice-capsule-bg);
+  color: var(--voice-capsule-foreground);
+}
+
+.voice-capsule--recording {
+  width: 100%;
+  padding-left: 16px;
+}
+
+.voice-capsule--preview {
+  flex: 1;
+  padding: 2px 2px 2px 4px;
+  gap: 0;
+}
+
+.record-waveform {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.record-bar {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 1px;
+  max-width: 3px;
+  height: var(--voice-bar-height, 12%);
+  min-height: 2px;
+  border-radius: 999px;
+  background: var(--voice-accent);
+  transition: height 80ms linear;
+}
+
+.record-timer {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--voice-accent);
+}
+
+.record-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--voice-accent);
+}
+
+.voice-round {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--p-text-primary) 12%, transparent);
+  color: var(--p-text-primary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.voice-round .f7-icons {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.voice-round--stop {
+  background: color-mix(in srgb, var(--voice-stop-bg) 22%, transparent);
+  color: var(--voice-accent);
+}
+
+.voice-round--send {
+  background: var(--f7-theme-color);
+  color: #fff;
 }
 
 .voice-record strong {
@@ -437,75 +727,25 @@ html.dark .chat-root {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
+}
+
+.voice-record--connecting .record-main {
+  min-height: 48px;
+  padding: 2px 16px 2px 2px;
+  border-radius: 999px;
+  background: var(--voice-capsule-bg);
 }
 
 .voice-record--connecting .record-center {
   align-items: flex-start;
 }
 
-.record-head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 18px;
-  font-size: 12px;
-  font-weight: 600;
+.voice-record--connecting strong {
+  font-size: 14px;
 }
 
-.record-state {
-  color: var(--voice-accent);
-}
-
-.record-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--voice-accent);
-}
-
-.record-timer {
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--voice-accent);
-}
-
-.record-waveform {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  align-self: center;
-  width: min(100%, 280px);
-  height: 30px;
-}
-
-.record-bar {
-  flex: none;
-  width: 2px;
-  height: var(--voice-bar-height, 12%);
-  min-height: 2px;
-  border-radius: 999px;
-  background: var(--voice-accent);
-  transition: height 80ms linear;
-}
-
-.voice-record .record-live {
-  margin: 0;
-  min-height: 16px;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.35;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.record-actions,
-.preview-actions {
+.record-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -514,53 +754,65 @@ html.dark .chat-root {
   padding-top: 2px;
 }
 
-.preview-actions {
-  justify-content: flex-end;
+.voice-transcript-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.preview-actions .discard {
-  margin-right: auto;
-}
-
-.voice-round {
+.voice-transcript-disclosure {
   appearance: none;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
+  align-self: flex-start;
+  position: relative;
+  margin-left: 52px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-height: 32px;
+  padding: 0 4px;
   border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--p-text-primary) 12%, transparent);
-  color: var(--p-text-primary);
+  border-radius: 8px;
+  background: none;
+  color: var(--p-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.voice-round .f7-icons {
-  font-size: 20px;
+.voice-transcript-disclosure::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.voice-transcript-disclosure .f7-icons {
+  font-size: 14px;
   line-height: 1;
+  transition: transform 160ms ease;
 }
 
-.voice-round--stop {
-  background: var(--voice-stop-bg);
-  color: #fff;
+.voice-transcript-disclosure[aria-expanded='true'] .f7-icons {
+  transform: rotate(180deg);
 }
 
-.voice-round--send {
-  background: var(--f7-theme-color);
-  color: #fff;
-}
-
-.voice-round:disabled {
+.voice-transcript-disclosure:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.transcript-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--p-text-secondary);
+.voice-transcript-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.voice-preview[data-preview-state='sending'] .voice-capsule {
+  opacity: 0.72;
 }
 
 .p-field.transcript-field {
@@ -572,7 +824,6 @@ html.dark .chat-root {
   box-sizing: border-box;
   font-size: 16px;
 }
-
 /* Camera: F7 Sheet, with only the live preview and capture controls styled. */
 
 .sheet-modal.camera-sheet {
@@ -751,29 +1002,39 @@ html.dark .chat-root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .record-bar {
+  .record-bar,
+  .voice-transcript-disclosure .f7-icons {
     transition: none;
   }
 
   .voice-play:active,
-  .voice-round:active,
-  .voice-control:active {
+  .voice-round:active {
     transform: none;
   }
 }
 
 /* Focus rings for custom controls. Framework controls keep their own. */
 
-.voice-control:focus-visible,
 .voice-play:focus-visible,
 .voice-round:focus-visible,
+.voice-resume:focus-visible,
+.voice-speed-pill:focus-visible,
+.voice-transcript-toggle:focus-visible,
+.voice-transcript-disclosure:focus-visible,
+.voice-speed-option:focus-visible,
 .emoji-btn:focus-visible,
 .camera-shutter:focus-visible {
   outline: 2px solid var(--f7-theme-color);
   outline-offset: 2px;
 }
 
-.voice-message .voice-control:focus-visible,
-.voice-message .voice-play:focus-visible {
+.voice-message .voice-play:focus-visible,
+.voice-message .voice-resume:focus-visible,
+.voice-message .voice-speed-pill:focus-visible,
+.voice-message .voice-transcript-toggle:focus-visible {
   outline-color: var(--voice-focus-color);
+}
+
+.voice-speed-option:focus-visible {
+  outline-offset: -2px;
 }
