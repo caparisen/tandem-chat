@@ -77,6 +77,15 @@ html.dark .chat-root {
 
 .chat-messagebar {
   position: relative;
+  --composer-action-size: 40px;
+}
+
+/* The primary composer action lives inside the messagebar surface, on the
+   right-hand side of the textarea. Reserve its rendered width in the text so
+   typed text never runs underneath the F7 Button; --composer-action-size is
+   only the pre-boot fallback, while main.js mirrors the real width. */
+.chat-messagebar .messagebar-area textarea {
+  padding-right: calc(var(--composer-action-width, var(--composer-action-size)) + 8px);
 }
 
 /* Narrow screens: the content fills the viewport; no desktop shell. */
@@ -171,10 +180,25 @@ html.dark .chat-root {
 }
 
 .voice-composer-action {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: var(--composer-action-size);
+  min-width: var(--composer-action-size);
+  height: var(--composer-action-size);
+  --f7-button-height: var(--composer-action-size);
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   touch-action: none;
+}
+
+/* Keep the full 40px/44px F7 Button as the hit target, but draw the filled
+   send/stop state as an inset circle so it sits inside the glass capsule. */
+.voice-composer-action.button-fill {
+  padding: 4px;
+  background-clip: content-box;
 }
 
 .voice-composer-action:not(.button-fill) {
@@ -474,6 +498,10 @@ html.dark .chat-root {
    the compact pills on coarse pointers. */
 
 @media (max-width: 719.98px), (pointer: coarse) {
+  .chat-messagebar {
+    --composer-action-size: 44px;
+  }
+
   .chat-root .chat-messagebar .link.icon-only {
     min-width: 44px;
     min-height: 44px;
@@ -564,9 +592,10 @@ html.dark .chat-root {
 }
 
 /* Voice recording and preview live inside the F7 Messagebar's
-   .messagebar-area. The surrounding toolbar-pane structure never changes;
-   the middle slot switches from the textarea to a capsule with the same F7
-   glass background, radius and shadow as the composer input. */
+   .messagebar-area. The leading +/X stays in its toolbar-pane; the composer
+   action overlays the right side of the same surface, just as it does for the
+   textarea. Recording and preview switch the textarea for a capsule with the
+   same F7 glass background, radius and shadow as the composer input. */
 
 .chat-messagebar.is-voice-capturing .messagebar-attachments {
   display: none !important;
@@ -610,12 +639,12 @@ html.dark .chat-root {
 .voice-capsule--recording {
   gap: 8px;
   width: 100%;
-  padding: 2px 14px;
+  padding: 2px calc(var(--composer-action-width, var(--composer-action-size)) + 8px) 2px 14px;
 }
 
 .voice-capsule--preview {
   gap: 0;
-  padding: 2px;
+  padding: 2px calc(var(--composer-action-width, var(--composer-action-size)) + 4px) 2px 2px;
 }
 
 .record-waveform {
@@ -661,7 +690,7 @@ html.dark .chat-root {
 }
 
 /* The transcript editor is an F7 Popover anchored above the transcript
-   button in the right toolbar pane. */
+   button inside the composer input. */
 
 .popover.voice-transcript-popover,
 .popover.voice-error-popover {
@@ -926,8 +955,8 @@ html.dark .chat-root {
   outline-offset: -2px;
 }
 
-/* At the narrowest phone widths the three-pane composer cannot fit a
-   scrubbable waveform beside play, duration and send. Keep every action
+/* At the narrowest phone widths the composer cannot fit a scrubbable
+   waveform beside play, duration, send and transcript. Keep every action
    inside the glass capsule and let the preview player collapse cleanly. */
 @media (max-width: 349.98px) {
   .chat-root .chat-messagebar .voice-message--preview .voice-waveform {

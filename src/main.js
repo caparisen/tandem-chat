@@ -67,6 +67,7 @@ let composerHold = null;
 let suppressVoiceClick = false;
 let suppressVoiceClickTimer = 0;
 let voiceReleaseBarrier = Promise.resolve();
+let composerActionObserver = null;
 
 const attachmentsMeta = new Map();
 const attachmentTimers = new Map();
@@ -2619,6 +2620,21 @@ function initMessagebar() {
   messagebar.on('messagebarAttachmentDelete', onAttachmentDelete);
 }
 
+function setupComposerActionWidth() {
+  const sync = () => {
+    const width = dom.composerAction.getBoundingClientRect().width;
+    if (width > 0) {
+      dom.messagebarEl.style.setProperty('--composer-action-width', `${width}px`);
+    }
+  };
+  sync();
+  window.addEventListener('resize', sync);
+  if (typeof window.ResizeObserver === 'function') {
+    composerActionObserver = new ResizeObserver(sync);
+    composerActionObserver.observe(dom.composerAction);
+  }
+}
+
 function setupViewportHeight() {
   const apply = () => {
     const height = window.visualViewport?.height || window.innerHeight;
@@ -2682,6 +2698,7 @@ function bindEvents() {
 function boot() {
   createMessagesInstance();
   initMessagebar();
+  setupComposerActionWidth();
   bindEvents();
   renderMessages();
   setupViewportHeight();
