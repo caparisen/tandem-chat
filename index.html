@@ -38,13 +38,21 @@
                   ></textarea>
                 </div>
                 <div class="toolbar-pane">
-                  <a href="#" class="link icon-only" id="composerAction" role="button" aria-label="Record a voice message" title="Record a voice message">
+                  <button
+                    type="button"
+                    id="composerAction"
+                    class="button button-round voice-button voice-composer-action"
+                    aria-label="Record a voice message"
+                    aria-describedby="composerHint"
+                    title="Hold to record, or tap to start and stop"
+                  >
                     <i class="icon f7-icons" id="composerActionIcon" aria-hidden="true">waveform</i>
-                  </a>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
+          <span class="sr-only" id="composerHint">Press and hold to record, or tap to start and stop.</span>
           <div class="voice-panel" id="recordPanel" hidden></div>
           <div class="voice-panel" id="previewPanel" hidden></div>
         </footer>

@@ -28,6 +28,8 @@ const MAX_ATTACHMENTS = 6;
 const SPEEDS = [1, 1.25, 1.5, 2];
 const VOICE_BARS = 32;
 const RECORD_BARS = 48;
+const HOLD_TO_RECORD_MS = 220;
+const VOICE_CLICK_SUPPRESSION_MS = 400;
 const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 const AudioContextApi = window.AudioContext || window.webkitAudioContext || null;
 const VIDEO_FALLBACK_POSTER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -58,6 +60,9 @@ let activeEmojiPopover = null;
 let activeSpeedPopover = null;
 let emojiCaret = null;
 let announceTimer = 0;
+let composerHold = null;
+let suppressVoiceClick = false;
+let suppressVoiceClickTimer = 0;
 
 const attachmentsMeta = new Map();
 const attachmentTimers = new Map();
@@ -256,7 +261,7 @@ function voiceMessageMarkup(message) {
   const control = message.transcript ? transcriptControlCopy(message) : null;
   let transcriptButton = '';
   if (control) {
-    transcriptButton = `<button type="button" class="voice-transcript-toggle" data-voice-action="transcript" data-msg-id="${escapeAttr(id)}" aria-label="${escapeAttr(control.aria)}" aria-controls="${escapeAttr(transcriptId)}"${control.expanded !== null ? ` aria-expanded="${control.expanded}"` : ''}${control.disabled ? ' disabled' : ''}>${control.label}</button>`;
+    transcriptButton = `<button type="button" class="button button-round button-small voice-transcript-toggle${control.disabled ? ' disabled' : ''}" data-voice-action="transcript" data-msg-id="${escapeAttr(id)}" aria-label="${escapeAttr(control.aria)}" aria-controls="${escapeAttr(transcriptId)}"${control.expanded !== null ? ` aria-expanded="${control.expanded}"` : ''}${control.disabled ? ' disabled' : ''}>${control.label}</button>`;
   }
   const transcript =
     message.transcript
@@ -265,13 +270,13 @@ function voiceMessageMarkup(message) {
   const groupLabel = message.type === 'sent' ? 'Sent voice message' : 'Received voice message';
   return `<div class="voice-message" data-voice-msg="${escapeAttr(id)}" role="group" aria-label="${groupLabel}">
     <div class="voice-player">
-      <button type="button" class="voice-play" data-voice-action="play" data-msg-id="${escapeAttr(id)}" aria-label="Play voice message" title="Play">${icon('play_fill')}</button>
+      <button type="button" class="button button-round button-fill voice-button voice-play" data-voice-action="play" data-msg-id="${escapeAttr(id)}" aria-label="Play voice message" title="Play">${icon('play_fill')}</button>
       <div class="voice-waveform" data-voice-waveform style="--voice-progress: 0%">
         ${voiceWaveformLayersMarkup(message)}
         <input type="range" class="voice-seek" min="0" max="${duration || 1}" step="0.01" value="0" aria-label="Voice message playback position" aria-valuetext="${formatVoiceElapsed(0, { padded: true })} of ${formatVoiceLength(duration, { padded: true })}" />
       </div>
       <div class="voice-time-slot">
-        <button type="button" class="voice-speed-pill" data-voice-action="speed" data-msg-id="${escapeAttr(id)}" aria-label="Playback speed ${speed}×. Open speed menu." aria-haspopup="menu" aria-expanded="false">${speed}×</button>
+        <button type="button" class="button button-round button-fill voice-speed-pill" data-voice-action="speed" data-msg-id="${escapeAttr(id)}" aria-label="Playback speed ${speed}×. Open speed menu." aria-haspopup="menu" aria-expanded="false">${speed}×</button>
         <span class="voice-total" data-voice-total aria-hidden="true">${formatVoiceLength(duration, { padded: true })}</span>
         <span class="voice-elapsed" data-voice-elapsed aria-hidden="true">00:00</span>
       </div>
@@ -285,22 +290,23 @@ function voiceMessageMarkup(message) {
 function previewVoiceMarkup(message, { disabled = false } = {}) {
   const duration = Number(message.duration) || 0;
   const disabledAttr = disabled ? ' disabled' : '';
+  const disabledClass = disabled ? ' disabled' : '';
   return `<div class="voice-message voice-message--preview" data-voice-msg="preview" role="group" aria-label="Recording preview">
     <div class="voice-player">
-      <button type="button" class="voice-play" data-voice-action="play" data-msg-id="preview" aria-label="Play voice message" title="Play"${disabledAttr}>${icon('play_fill')}</button>
+      <button type="button" class="button button-round button-fill voice-button voice-play${disabledClass}" data-voice-action="play" data-msg-id="preview" aria-label="Play voice message" title="Play"${disabledAttr}>${icon('play_fill')}</button>
       <div class="voice-waveform" data-voice-waveform style="--voice-progress: 0%">
         ${voiceWaveformLayersMarkup(message)}
         <input type="range" class="voice-seek" min="0" max="${duration || 1}" step="0.01" value="0" aria-label="Voice message playback position" aria-valuetext="0:00 of ${formatVoiceLength(duration)}"${disabledAttr} />
       </div>
       <div class="voice-time-slot">
-        <button type="button" class="voice-resume" data-preview-action="resume" data-voice-resume aria-label="Continue recording, ${formatVoiceLength(duration)}"${disabledAttr}>
-          <span class="voice-resume-plus" aria-hidden="true">${icon('plus')}</span>
+        <button type="button" class="button button-round button-fill voice-resume${disabledClass}" data-preview-action="resume" data-voice-resume aria-label="Continue recording, ${formatVoiceLength(duration)}"${disabledAttr}>
+          ${icon('plus')}
           <span data-voice-total>${formatVoiceLength(duration)}</span>
         </button>
         <span class="voice-elapsed" data-voice-elapsed aria-hidden="true">0:00</span>
       </div>
     </div>
-    <button type="button" class="voice-round voice-round--send voice-send" data-preview-action="send-voice" aria-label="Send voice message" title="Send voice"${disabledAttr}>${icon('arrow_up')}</button>
+    <button type="button" class="button button-round button-fill voice-button voice-send${disabledClass}" data-preview-action="send-voice" aria-label="Send voice message" title="Send voice"${disabledAttr}>${icon('arrow_up')}</button>
     <audio class="voice-audio" preload="metadata" src="${escapeAttr(message.audioUrl)}" aria-hidden="true"></audio>
   </div>`;
 }
@@ -540,6 +546,7 @@ function syncTranscriptUI(id) {
     button.textContent = control.label;
     button.setAttribute('aria-label', control.aria);
     button.disabled = control.disabled;
+    button.classList.toggle('disabled', control.disabled);
     if (control.expanded === null) button.removeAttribute('aria-expanded');
     else button.setAttribute('aria-expanded', control.expanded);
   }
@@ -595,7 +602,7 @@ function speedMenuMarkup(message) {
   const current = Number(message.speed) || 1;
   const options = SPEEDS.map((speed) => {
     const selected = Math.abs(current - speed) < 0.001;
-    return `<button type="button" class="voice-speed-option" role="menuitemradio" aria-checked="${selected}" data-voice-action="set-speed" data-msg-id="${escapeAttr(message.id)}" data-speed="${speed}">
+    return `<button type="button" class="button voice-speed-option" role="menuitemradio" aria-checked="${selected}" data-voice-action="set-speed" data-msg-id="${escapeAttr(message.id)}" data-speed="${speed}">
       <span class="voice-speed-check" aria-hidden="true">${selected ? icon('checkmark') : ''}</span>
       <span>${speed}×</span>
     </button>`;
@@ -737,13 +744,24 @@ function onVoiceAudioEvent(event) {
    More, photo, camera, emoji and location are collapsed behind the + button.
    -------------------------------------------------------------------------- */
 
+function composerHasContent() {
+  return Boolean(dom.composerInput.value.trim().length || messagebar?.attachments.length);
+}
+
 function updateComposerAction() {
   if (!messagebar) return;
-  const hasContent = dom.composerInput.value.trim().length > 0 || messagebar.attachments.length > 0;
-  dom.composerActionIcon.textContent = hasContent ? 'arrow_up_circle_fill' : 'waveform';
+  const hasContent = composerHasContent();
+  dom.composerActionIcon.textContent = hasContent ? 'arrow_up' : 'waveform';
+  dom.composerAction.classList.toggle('button-fill', hasContent);
   const label = hasContent ? 'Send message' : 'Record a voice message';
   dom.composerAction.setAttribute('aria-label', label);
-  dom.composerAction.title = label;
+  if (hasContent) {
+    dom.composerAction.title = 'Send message';
+    dom.composerAction.removeAttribute('aria-describedby');
+  } else {
+    dom.composerAction.title = 'Hold to record, or tap to start and stop';
+    dom.composerAction.setAttribute('aria-describedby', 'composerHint');
+  }
 }
 
 function addAttachmentObject({ kind, url, name, thumb }) {
@@ -841,6 +859,73 @@ function handleActionClick() {
   if (state.voice.mode !== 'idle') return;
   if (dom.composerInput.value.trim().length || messagebar.attachments.length) sendCurrentTextAndAttachments();
   else startVoiceRecording();
+}
+
+/* The composer action is an F7 Button. A quick tap keeps using its native
+   click for hands-free recording. Holding the same button starts recording
+   immediately, and releasing finishes the capture, as in iOS Messages. */
+function suppressNextVoiceClick() {
+  suppressVoiceClick = true;
+  window.clearTimeout(suppressVoiceClickTimer);
+  suppressVoiceClickTimer = window.setTimeout(() => {
+    suppressVoiceClick = false;
+  }, VOICE_CLICK_SUPPRESSION_MS);
+}
+
+function releaseComposerHold(hold) {
+  if (!hold) return;
+  window.clearTimeout(hold.timer);
+  hold.timer = 0;
+  if (hold.onPointerEnd) {
+    window.removeEventListener('pointerup', hold.onPointerEnd, true);
+    window.removeEventListener('pointercancel', hold.onPointerEnd, true);
+  }
+  if (composerHold === hold) composerHold = null;
+}
+
+function finishComposerHold(hold, event) {
+  if (composerHold !== hold) return;
+  if (event.pointerId !== hold.pointerId) return;
+  releaseComposerHold(hold);
+  if (!hold.started) return;
+  suppressNextVoiceClick();
+  const voice = hold.voice;
+  if (!voice || state.voice !== voice) return;
+  if (event.type === 'pointercancel') {
+    cancelVoiceCapture(voice);
+    return;
+  }
+  if (voice.mode === 'connecting') {
+    cancelVoiceCapture(voice);
+  } else if (voice.mode === 'recording') {
+    stopVoiceRecording();
+  }
+}
+
+function onComposerActionPointerDown(event) {
+  if (!event.isPrimary) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (state.voice.mode !== 'idle' || composerHasContent() || composerHold) return;
+  suppressVoiceClick = false;
+  window.clearTimeout(suppressVoiceClickTimer);
+  const hold = {
+    pointerId: event.pointerId,
+    started: false,
+    timer: 0,
+    voice: null,
+    onPointerEnd: null,
+  };
+  hold.onPointerEnd = (endEvent) => finishComposerHold(hold, endEvent);
+  composerHold = hold;
+  window.addEventListener('pointerup', hold.onPointerEnd, true);
+  window.addEventListener('pointercancel', hold.onPointerEnd, true);
+  hold.timer = window.setTimeout(() => {
+    hold.timer = 0;
+    if (composerHold !== hold || state.voice.mode !== 'idle' || composerHasContent()) return;
+    hold.started = true;
+    startVoiceRecording();
+    if (state.voice.mode !== 'idle') hold.voice = state.voice;
+  }, HOLD_TO_RECORD_MS);
 }
 
 function runAfterActions(callback) {
@@ -1103,11 +1188,17 @@ function abandonVoice({ revokePreview = true } = {}) {
   window.clearTimeout(voice.sendTimer);
   window.clearInterval(voice.timer);
   voice.timer = 0;
-  if (voice.recorder && voice.recorder.state !== 'inactive') {
-    try {
-      voice.recorder.stop();
-    } catch {
-      // Recorder already stopped.
+  const recorder = voice.recorder;
+  if (recorder) {
+    recorder.ondataavailable = null;
+    recorder.onstop = null;
+    recorder.onerror = null;
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Recorder already stopped.
+      }
     }
   }
   detachSpeechRecognition(voice);
@@ -1217,8 +1308,8 @@ function renderRecordErrorPanel(voice) {
     <strong>${escapeHtml(error.title)}</strong>
     <p>${escapeHtml(error.body)}</p>
     <div class="record-actions">
-      <button type="button" class="p-button p-button-touch" data-record-action="cancel">Cancel</button>
-      <button type="button" class="p-button p-button-touch p-button-primary" data-record-action="retry">Try again</button>
+      <button type="button" class="button button-round button-fill voice-button--quiet voice-action-button" data-record-action="cancel">Cancel</button>
+      <button type="button" class="button button-round button-fill voice-action-button" data-record-action="retry">Try again</button>
     </div>
   </div>`;
 }
@@ -1232,7 +1323,7 @@ function renderRecordPanel() {
   if (voice.mode === 'connecting') {
     dom.recordPanel.innerHTML = `<div class="voice-record voice-record--connecting">
       <div class="record-main">
-        <button type="button" class="voice-round voice-round--cancel" data-record-action="cancel" aria-label="Cancel recording" title="Cancel">${icon('xmark')}</button>
+        <button type="button" class="button button-round button-fill voice-button voice-button--quiet" data-record-action="cancel" aria-label="Cancel recording" title="Cancel">${icon('xmark')}</button>
         <div class="record-center">
           <strong>Starting microphone…</strong>
           <p>Allow microphone access if your browser asks.</p>
@@ -1246,7 +1337,7 @@ function renderRecordPanel() {
     <div class="voice-capsule voice-capsule--recording">
       <div class="record-waveform" id="recordWaveform" aria-hidden="true">${recordWaveformMarkup(voice.levels)}</div>
       <span class="record-timer" id="recordTimer" aria-hidden="true">${formatElapsed(voice.elapsed)}</span>
-      <button type="button" class="voice-round voice-round--stop" data-record-action="stop" aria-label="Stop recording and preview" title="Stop recording"${stopping ? ' disabled' : ''}>${icon('stop_fill')}</button>
+      <button type="button" class="button button-round button-fill voice-button voice-button--stop${stopping ? ' disabled' : ''}" data-record-action="stop" aria-label="Stop recording and preview" title="Stop recording"${stopping ? ' disabled' : ''}>${icon('stop_fill')}</button>
     </div>
   </div>`;
 }
@@ -1263,24 +1354,26 @@ function renderPreviewPanel() {
   const voice = state.voice;
   if (!voice.preview) return;
   const sending = voice.mode === 'sending' || voice.sending;
-  const disabled = sending ? ' disabled' : '';
+  const disabledAttr = sending ? ' disabled' : '';
+  const disabledClass = sending ? ' disabled' : '';
   const hasText = Boolean(voice.editedTranscript.trim());
+  const sendTextDisabled = sending || !hasText;
   const open = Boolean(voice.previewTranscriptOpen);
   if (sending) dom.previewPanel.setAttribute('aria-busy', 'true');
   else dom.previewPanel.removeAttribute('aria-busy');
   dom.previewPanel.innerHTML = `<div class="voice-preview" data-preview-state="${sending ? 'sending' : 'ready'}">
     <div class="voice-preview-row">
-      <button type="button" class="voice-round voice-round--cancel voice-discard" data-preview-action="discard" aria-label="Discard recording" title="Discard"${disabled}>${icon('xmark')}</button>
+      <button type="button" class="button button-round button-fill voice-button voice-button--quiet voice-discard${disabledClass}" data-preview-action="discard" aria-label="Discard recording" title="Discard"${disabledAttr}>${icon('xmark')}</button>
       <div class="voice-capsule voice-capsule--preview">${previewVoiceMarkup(voice.preview, { disabled: sending })}</div>
     </div>
     <div class="voice-transcript-panel">
-      <button type="button" class="voice-transcript-disclosure" data-preview-action="toggle-transcript" aria-expanded="${open}" aria-controls="previewTranscriptBody"${disabled}>
+      <button type="button" class="button button-round button-small voice-transcript-disclosure${disabledClass}" data-preview-action="toggle-transcript" aria-expanded="${open}" aria-controls="previewTranscriptBody"${disabledAttr}>
         <span>Transcript</span>${icon('chevron_down')}
       </button>
       <div class="voice-transcript-body" id="previewTranscriptBody"${open ? '' : ' hidden'}>
         <label class="sr-only" for="transcriptEdit">Transcript</label>
-        <textarea id="transcriptEdit" class="p-field p-field-touch transcript-field" placeholder="No speech detected — type it here if you’d like to send text." aria-label="Voice note transcript"${disabled}>${escapeHtml(voice.editedTranscript)}</textarea>
-        <button type="button" class="p-button p-button-touch p-button-primary preview-text-action" data-preview-action="send-text"${hasText ? '' : ' disabled'}>Send as text</button>
+        <textarea id="transcriptEdit" class="p-field p-field-touch transcript-field" placeholder="No speech detected — type it here if you’d like to send text." aria-label="Voice note transcript"${disabledAttr}>${escapeHtml(voice.editedTranscript)}</textarea>
+        <button type="button" class="button button-round button-fill voice-action-button preview-text-action${sendTextDisabled ? ' disabled' : ''}" data-preview-action="send-text"${sendTextDisabled ? ' disabled' : ''}>Send as text</button>
       </div>
     </div>
   </div>`;
@@ -1375,6 +1468,10 @@ async function startVoiceRecording() {
       if (state.voice === voice && event.data && event.data.size > 0) voice.chunks.push(event.data);
     };
     recorder.onstop = () => handleRecorderStopped(voice, recorder);
+    recorder.onerror = () => {
+      if (state.voice !== voice || voice.mode !== 'recording') return;
+      cancelVoiceCapture(voice);
+    };
     setupSpeechRecognition(voice);
     voice.startedAt = performance.now();
     voice.elapsed = 0;
@@ -1385,10 +1482,10 @@ async function startVoiceRecording() {
     voice.timer = window.setInterval(() => updateRecordingTimer(voice), 200);
     window.requestAnimationFrame(() => {
       if (state.voice === voice && voice.mode === 'recording') {
-        $('.voice-round--stop', dom.recordPanel)?.focus({ preventScroll: true });
+        $('[data-record-action="stop"]', dom.recordPanel)?.focus({ preventScroll: true });
       }
     });
-    announce('Recording started. Stop to preview it.');
+    announce('Recording started. Stop or release to preview it.');
   } catch (error) {
     if (state.voice !== voice || voice.mode !== 'connecting') return;
     detachSpeechRecognition(voice);
@@ -1435,12 +1532,20 @@ function failVoiceCapture(voice, title, body) {
   announce(title);
 }
 
+function cancelVoiceCapture(voice, announcement = 'Recording cancelled.') {
+  if (state.voice !== voice) return;
+  abandonVoice({ revokePreview: true });
+  renderComposerMode();
+  focusedOnComposer();
+  announce(announcement);
+}
+
 async function stopVoiceRecording() {
   const voice = state.voice;
   if (voice.mode !== 'recording') return;
   const recorder = voice.recorder;
   if (!recorder || recorder.state === 'inactive') {
-    failVoiceCapture(voice, 'No audio was captured', 'Check your microphone and try again.');
+    cancelVoiceCapture(voice);
     return;
   }
   if (typeof recorder.pause !== 'function' || typeof recorder.resume !== 'function') {
@@ -1477,7 +1582,7 @@ function finalizeVoicePreview(voice, recorder) {
   if (state.voice !== voice || voice.recorder !== recorder || voice.mode !== 'stopping') return;
   const blob = new Blob(voice.chunks, { type: recorder.mimeType || voice.mimeType || 'audio/webm' });
   if (!blob.size) {
-    failVoiceCapture(voice, 'No audio was captured', 'Check that your microphone is working, then try again.');
+    cancelVoiceCapture(voice);
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -1542,7 +1647,7 @@ function resumeVoicePreview() {
   voice.timer = window.setInterval(() => updateRecordingTimer(voice), 200);
   window.requestAnimationFrame(() => {
     if (state.voice !== voice) return;
-    $('.voice-round--stop', dom.recordPanel)?.focus({ preventScroll: true });
+    $('[data-record-action="stop"]', dom.recordPanel)?.focus({ preventScroll: true });
   });
   announce('Recording resumed. Stop to preview again.');
 }
@@ -2197,6 +2302,18 @@ function openCamera() {
    Input handling
    -------------------------------------------------------------------------- */
 
+function clearVoiceClickSuppression() {
+  suppressVoiceClick = false;
+  window.clearTimeout(suppressVoiceClickTimer);
+}
+
+function onCapturingVoiceClick(event) {
+  if (!suppressVoiceClick || event.detail === 0) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  clearVoiceClickSuppression();
+}
+
 function onDocumentClick(event) {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
@@ -2250,7 +2367,11 @@ function onDocumentInput(event) {
     voice.editedTranscript = target.value;
     autoResizeTranscript();
     const sendText = $('.voice-transcript-body [data-preview-action="send-text"]', dom.previewPanel);
-    if (sendText) sendText.disabled = !target.value.trim();
+    if (sendText) {
+      const empty = !target.value.trim();
+      sendText.disabled = empty;
+      sendText.classList.toggle('disabled', empty);
+    }
   }
 }
 
@@ -2326,9 +2447,14 @@ function bindEvents() {
     event.preventDefault();
     handleActionClick();
   });
+  dom.composerAction.addEventListener('pointerdown', onComposerActionPointerDown);
+  dom.composerAction.addEventListener('contextmenu', (event) => event.preventDefault());
+  dom.composerAction.addEventListener('selectstart', (event) => event.preventDefault());
   dom.composerInput.addEventListener('input', updateComposerAction);
   dom.composerInput.addEventListener('keydown', onDocumentKeydown);
   dom.imageInput.addEventListener('change', onImagePicked);
+  document.addEventListener('pointerdown', clearVoiceClickSuppression, true);
+  document.addEventListener('click', onCapturingVoiceClick, true);
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('input', onDocumentInput);
   document.addEventListener('keydown', onDocumentKeydown);
@@ -2337,6 +2463,7 @@ function bindEvents() {
     document.addEventListener(type, onVoiceAudioEvent, true);
   }
   window.addEventListener('beforeunload', () => {
+    releaseComposerHold(composerHold);
     abandonVoice({ revokePreview: true });
     if (state.camera) {
       if (state.camera.recorder && state.camera.recorder.state !== 'inactive') {

@@ -94,9 +94,10 @@ html.dark .chat-root {
   }
 }
 
-/* Voice messages: an iMessage-style play button, waveform, playback time and
-   a speed menu that appears only while the message is playing. The audio
-   element is headless; it is the source for the custom controls. */
+/* Voice messages: an iMessage-style player. Every action is a Framework7
+   Button (.button + .button-round/.button-fill/.button-small) with F7 icons.
+   The rules below only size circular icon buttons, apply audio-message accent
+   variables and lay out the waveform; F7 supplies the button surface/states. */
 
 .message.message-voice {
   max-width: 86%;
@@ -108,7 +109,7 @@ html.dark .chat-root {
   --voice-focus-color: var(--f7-message-received-text-color);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   width: min(232px, calc(86vw - 46px));
   max-width: 100%;
   min-width: 0;
@@ -138,6 +139,57 @@ html.dark .chat-root {
   color: inherit;
 }
 
+.voice-button {
+  flex: none;
+  width: var(--f7-button-height);
+  min-width: var(--f7-button-height);
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.voice-button .f7-icons {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.voice-button.voice-play .f7-icons {
+  font-size: 18px;
+}
+
+.voice-button--quiet {
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary) 12%, transparent);
+  --f7-button-fill-text-color: var(--p-text-primary);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 20%, transparent);
+}
+
+.voice-button--stop {
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--voice-stop-bg) 22%, transparent);
+  --f7-button-fill-text-color: var(--voice-accent);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-stop-bg) 32%, transparent);
+}
+
+.voice-composer-action {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.voice-composer-action:not(.button-fill) {
+  --f7-button-text-color: var(--f7-messagebar-link-color, var(--p-text-primary));
+  --f7-button-pressed-text-color: var(--f7-button-text-color);
+}
+
+.voice-action-button {
+  flex: none;
+  width: auto;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .voice-audio {
   display: none;
 }
@@ -146,7 +198,7 @@ html.dark .chat-root {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 41px;
 }
 
 .voice-message--preview .voice-player {
@@ -154,41 +206,16 @@ html.dark .chat-root {
   min-width: 0;
 }
 
-.voice-play {
-  appearance: none;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--voice-foreground);
-  color: var(--voice-bubble-bg);
-  cursor: pointer;
-  touch-action: manipulation;
+.voice-message .voice-play {
+  --f7-button-fill-bg-color: var(--voice-foreground);
+  --f7-button-fill-text-color: var(--voice-bubble-bg);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 82%, transparent);
 }
 
 .voice-message--preview .voice-play {
-  width: 44px;
-  height: 44px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-  color: currentColor;
-}
-
-.voice-message--preview .voice-play .f7-icons {
-  font-size: 20px;
-}
-
-.voice-play .f7-icons {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.voice-play:active,
-.voice-round:active {
-  transform: scale(0.95);
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary) 14%, transparent);
+  --f7-button-fill-text-color: var(--p-text-primary);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 24%, transparent);
 }
 
 .voice-waveform {
@@ -266,7 +293,7 @@ html.dark .chat-root {
 .voice-time-slot {
   flex: none;
   min-width: 44px;
-  min-height: 36px;
+  min-height: 41px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -281,32 +308,20 @@ html.dark .chat-root {
 }
 
 .voice-speed-pill {
-  appearance: none;
-  position: relative;
   display: none;
-  align-items: center;
-  justify-content: center;
+  flex: none;
   width: auto;
-  min-width: 44px;
-  min-height: 24px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 18%, transparent);
-  color: inherit;
-  font: inherit;
+  overflow: visible;
+  --f7-button-height: 28px;
+  --f7-button-min-width: 44px;
+  --f7-button-padding-horizontal: 6px;
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--voice-foreground) 18%, transparent);
+  --f7-button-fill-text-color: var(--voice-foreground);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 28%, transparent);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.voice-speed-pill::after {
-  content: '';
-  position: absolute;
-  inset: -10px 0;
 }
 
 .voice-message.is-playing .voice-speed-pill {
@@ -339,71 +354,35 @@ html.dark .chat-root {
 }
 
 .voice-resume {
-  appearance: none;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  flex: none;
   width: auto;
-  min-height: 32px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-  color: inherit;
-  font: inherit;
+  overflow: visible;
+  --f7-button-height: 28px;
+  --f7-button-padding-horizontal: 8px;
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary) 14%, transparent);
+  --f7-button-fill-text-color: var(--p-text-primary);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 24%, transparent);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
 }
 
-.voice-resume::after {
-  content: '';
-  position: absolute;
-  inset: -6px 0;
-}
-
-.voice-resume-plus {
-  display: inline-flex;
-  align-items: center;
-}
-
-.voice-resume-plus .f7-icons {
+.voice-resume .f7-icons {
   font-size: 14px;
   line-height: 1;
 }
 
-.voice-play:disabled,
-.voice-resume:disabled,
-.voice-round:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 .voice-transcript-toggle {
-  appearance: none;
   align-self: flex-start;
   width: auto;
-  min-height: 28px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-  cursor: pointer;
-  touch-action: manipulation;
+  flex: none;
+  overflow: visible;
+  --f7-button-padding-horizontal: 0px;
+  --f7-button-text-color: var(--voice-foreground);
+  --f7-button-pressed-text-color: var(--voice-foreground);
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 15%, transparent);
 }
 
 .voice-transcript {
@@ -417,8 +396,7 @@ html.dark .chat-root {
   display: none !important;
 }
 
-/* The speed popover is an F7 Popover surface; only the four-item menu inside
-   it is custom. The selected item mirrors iOS's checkmark menu. */
+/* The speed popover is an F7 Popover surface with F7 Button rows. */
 
 .popover.voice-speed-popover {
   --f7-popover-width: 224px;
@@ -436,22 +414,18 @@ html.dark .chat-root {
 }
 
 .voice-speed-option {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   width: 100%;
-  min-height: 44px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--p-text-primary);
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.2;
+  justify-content: flex-start;
   text-align: left;
-  cursor: pointer;
+  --f7-button-height: 44px;
+  --f7-button-padding-horizontal: 10px;
+  --f7-button-border-radius: 10px;
+  --f7-button-text-color: var(--p-text-primary);
+  --f7-button-pressed-text-color: var(--p-text-primary);
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 8%, transparent);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 @media (hover: hover) {
@@ -495,7 +469,9 @@ html.dark .chat-root {
 }
 
 /* Touch targets: F7's 40px Messagebar icons and Puppertino's 34px touch
-   buttons sit below the 44px iOS minimum, so enlarge only their hit areas. */
+   buttons sit below the 44px iOS minimum, so enlarge their hit areas. Voice
+   buttons keep F7's default size and get an invisible vertical extension for
+   the compact pills on coarse pointers. */
 
 @media (max-width: 719.98px), (pointer: coarse) {
   .chat-root .chat-messagebar .link.icon-only {
@@ -507,17 +483,13 @@ html.dark .chat-root {
     min-height: 44px;
   }
 
+  .voice-button,
+  .voice-action-button {
+    --f7-button-height: 44px;
+  }
+
   .voice-player {
     min-height: 44px;
-  }
-
-  .voice-play {
-    width: 44px;
-    height: 44px;
-  }
-
-  .voice-play .f7-icons {
-    font-size: 20px;
   }
 
   .voice-waveform {
@@ -530,8 +502,13 @@ html.dark .chat-root {
     transform: translateY(-50%);
   }
 
-  .voice-transcript-toggle {
-    min-height: 44px;
+  .voice-speed-pill::after,
+  .voice-resume::after,
+  .voice-transcript-toggle::after,
+  .voice-transcript-disclosure::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
   }
 
   .chat-root .p-button-touch {
@@ -583,8 +560,9 @@ html.dark .chat-root {
   }
 }
 
-/* Voice recording and preview: compact iMessage capsules for states F7 has no
-   components for. The surrounding composer surface remains F7's. */
+/* Voice recording and preview: F7 has no audio capsule component, so the
+   capsule and waveform are laid out here. Its controls are F7 Buttons. The
+   surrounding composer surface remains F7's. */
 
 .voice-panel {
   --voice-capsule-bg: color-mix(in srgb, var(--p-text-primary) 7%, var(--f7-messagebar-bg-color));
@@ -674,37 +652,6 @@ html.dark .chat-root {
   background: var(--voice-accent);
 }
 
-.voice-round {
-  appearance: none;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--p-text-primary) 12%, transparent);
-  color: var(--p-text-primary);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.voice-round .f7-icons {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.voice-round--stop {
-  background: color-mix(in srgb, var(--voice-stop-bg) 22%, transparent);
-  color: var(--voice-accent);
-}
-
-.voice-round--send {
-  background: var(--f7-theme-color);
-  color: #fff;
-}
-
 .voice-record strong {
   font-size: 15px;
 }
@@ -761,32 +708,15 @@ html.dark .chat-root {
 }
 
 .voice-transcript-disclosure {
-  appearance: none;
   align-self: flex-start;
-  position: relative;
-  margin-left: 52px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   width: auto;
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--p-text-secondary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.voice-transcript-disclosure::after {
-  content: '';
-  position: absolute;
-  inset: -6px 0;
+  flex: none;
+  margin-left: 52px;
+  overflow: visible;
+  --f7-button-padding-horizontal: 8px;
+  --f7-button-text-color: var(--p-text-secondary);
+  --f7-button-pressed-text-color: var(--p-text-secondary);
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 10%, transparent);
 }
 
 .voice-transcript-disclosure .f7-icons {
@@ -797,11 +727,6 @@ html.dark .chat-root {
 
 .voice-transcript-disclosure[aria-expanded='true'] .f7-icons {
   transform: rotate(180deg);
-}
-
-.voice-transcript-disclosure:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .voice-transcript-body {
@@ -1006,19 +931,15 @@ html.dark .chat-root {
   .voice-transcript-disclosure .f7-icons {
     transition: none;
   }
-
-  .voice-play:active,
-  .voice-round:active {
-    transform: none;
-  }
 }
 
-/* Focus rings for custom controls. Framework controls keep their own. */
+/* Focus rings for the audio controls. F7 Buttons set outline: 0, so keep an
+   explicit visible focus ring around the F7 control. */
 
-.voice-play:focus-visible,
-.voice-round:focus-visible,
-.voice-resume:focus-visible,
+.voice-button:focus-visible,
+.voice-action-button:focus-visible,
 .voice-speed-pill:focus-visible,
+.voice-resume:focus-visible,
 .voice-transcript-toggle:focus-visible,
 .voice-transcript-disclosure:focus-visible,
 .voice-speed-option:focus-visible,
