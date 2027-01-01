@@ -215,7 +215,7 @@ export class VoiceComposer extends Framework7Class {
   syncActionWidth() {
     if (!this.actionEl || !this.el) return;
     const width = this.actionEl.getBoundingClientRect().width;
-    if (width > 0) this.el.style.setProperty('--voice-composer-action-width', `${width}px`);
+    if (width > 0) this.el.style.setProperty('--voice-composer-action-width', `${(width / 16).toFixed(4)}rem`);
   }
 
   hasContent() {

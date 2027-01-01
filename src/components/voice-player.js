@@ -23,6 +23,51 @@ const escapeHtml = (value = '') =>
 
 const icon = (name) => `<i class="icon f7-icons" aria-hidden="true">${name}</i>`;
 
+const barMarkup = (value, { interpolated = false, hiddenAtRest = false, density = '' } = {}) =>
+  `<span class="voice-player__bar${interpolated ? ' voice-player__bar--interpolated' : ''}${hiddenAtRest ? ' voice-player__bar--rest-hidden' : ''}${density ? ` voice-player__bar--rest-${density}` : ''}" style="--voice-bar-height:${Math.round(value * 100)}%"></span>`;
+
+/* The compact preview reference shows 21 evenly distributed bars at rest.
+   Apply the same thinning to every preview source waveform while keeping the
+   complete sample set for scrubbing. */
+function previewRestIndices(count) {
+  const total = Math.max(1, count);
+  const visible = Math.min(21, total);
+  if (visible === total) return Array.from({ length: total }, (_, index) => index);
+  const indices = [];
+  for (let step = 0; step < visible; step += 1) {
+    indices.push(Math.round((step * (total - 1)) / (visible - 1)));
+  }
+  return [...new Set(indices)];
+}
+
+// At very narrow widths the 21 rest bars no longer fit beside the controls.
+// These two groups thin the resting view to 13 bars and then 5 bars without
+// touching the 75-bar scrub waveform.
+const REST_TIGHT_ORDERS = new Set([1, 3, 7, 9, 11, 13, 17, 19]);
+const REST_TIGHTER_ORDERS = new Set([2, 4, 6, 8, 12, 14, 16, 18]);
+
+function waveformBarsMarkup(values, { interpolate = false } = {}) {
+  if (!interpolate) return values.map((value) => barMarkup(value)).join('');
+  const rest = new Set(previewRestIndices(values.length));
+  const restOrder = new Map([...rest].map((index, order) => [index, order]));
+  return values
+    .map((value, index) => {
+      const order = restOrder.get(index);
+      const density =
+        order === undefined
+          ? ''
+          : REST_TIGHT_ORDERS.has(order)
+            ? 'tight'
+            : REST_TIGHTER_ORDERS.has(order)
+              ? 'tighter'
+              : '';
+      const bar = barMarkup(value, { hiddenAtRest: !rest.has(index), density });
+      if (index >= values.length - 1) return bar;
+      return `${bar}${barMarkup((value + values[index + 1]) / 2, { interpolated: true })}`;
+    })
+    .join('');
+}
+
 const EVENT_NAMES = {
   play: 'Play',
   pause: 'Pause',
@@ -161,9 +206,7 @@ export class VoicePlayer extends Framework7Class {
       : null;
     const transcriptId = `voice-transcript-${String(id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
     const waveform = normalizeWaveform(params.waveform, bars);
-    const barsMarkup = waveform
-      .map((value) => `<span class="voice-player__bar" style="--voice-bar-height:${Math.round(value * 100)}%"></span>`)
-      .join('');
+    const barsMarkup = waveformBarsMarkup(waveform, { interpolate: preview });
     const groupLabel =
       a11y.group || (preview ? 'Recording preview' : params.type === 'sent' ? 'Sent voice message' : 'Received voice message');
     const playLabel = a11y.play || (preview ? 'Play recording' : 'Play voice message');
@@ -718,9 +761,9 @@ export class VoicePlayer extends Framework7Class {
     if (!player.el) return player;
     player.params.bars = Math.max(4, Number(bars) || 38);
     player.params.waveform = Array.isArray(values) ? values.slice() : [];
-    const markup = normalizeWaveform(player.params.waveform, player.params.bars)
-      .map((value) => `<span class="voice-player__bar" style="--voice-bar-height:${Math.round(value * 100)}%"></span>`)
-      .join('');
+    const markup = waveformBarsMarkup(normalizeWaveform(player.params.waveform, player.params.bars), {
+      interpolate: player.params.preview,
+    });
     player.el.querySelectorAll('.voice-player__wave-bg, .voice-player__wave-fg').forEach((layer) => {
       layer.innerHTML = markup;
     });

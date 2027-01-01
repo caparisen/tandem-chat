@@ -52,22 +52,24 @@ export const VOICE_WAVEFORMS = {
   ],
 };
 
-// Geometry references measured from the two supplied iMessage screenshots.
-// The first set is used by the large dark preview state; the second by the
-// sent four-second voice bubble. Values are normalized bar heights for the
-// 38-bar reference waveforms.
+// Reference waveforms measured from the supplied iMessage crops. `preview`
+// keeps 38 source samples for the scrub view; the player thins its resting
+// view to the 21 evenly spaced samples that are visible in the compact crop.
+// `sent` is the 39-bar waveform of the green sent voice bubble.
 export const REFERENCE_WAVEFORMS = {
   preview: [
-    0.276, 0.276, 0.241, 0.276, 0.276, 0.276, 0.276, 0.241, 0.276, 0.241,
-    0.276, 0.379, 0.586, 0.862, 0.793, 0.862, 0.586, 0.655, 1, 0.655,
-    0.862, 0.448, 0.793, 0.862, 0.862, 0.448, 0.276, 0.448, 0.31, 0.724,
-    0.862, 0.586, 0.655, 0.448, 0.448, 0.241, 0.276, 0.724,
+    0.3529, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529,
+    0.3529, 0.3529, 0.4412, 0.5294, 0.6471, 0.7647, 0.7941, 0.8235,
+    0.8235, 0.8235, 1, 0.9412, 0.8824, 0.8529, 0.8235, 0.8235,
+    0.8235, 0.5882, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529,
+    0.3529, 0.3529, 0.3529, 0.3529, 0.3529, 0.3529,
   ],
   sent: [
-    0.13, 0.13, 0.162, 0.13, 0.162, 0.13, 0.162, 0.13, 0.585, 0.617,
-    0.78, 0.52, 0.845, 0.975, 0.585, 0.78, 0.78, 0.715, 0.78, 0.91,
-    0.845, 0.812, 0.812, 0.682, 0.845, 0.65, 0.78, 0.487, 0.715, 0.78,
-    0.78, 0.455, 0.292, 0.13, 0.13, 0.13, 0.13, 0.162,
+    0.4476, 0.3333, 0.3143, 0.2952, 0.3143, 0.3048, 0.2952, 0.2762,
+    0.2952, 0.3333, 0.2571, 0.2762, 0.2762, 0.3143, 0.3333, 0.3905,
+    0.3524, 0.3143, 0.5048, 0.4667, 0.4286, 0.5238, 0.5048, 0.4857,
+    0.4476, 0.5238, 0.6, 0.5048, 0.4095, 0.4476, 0.7143, 1,
+    0.8667, 0.8095, 0.7524, 0.7714, 0.6952, 0.6, 0.1048,
   ],
   // Levels are pre-shaped for the live meter's peak + 0.62 power curve so
   // the 53 visible bars land on the heights measured from the recording crop.
@@ -85,26 +87,21 @@ export const REFERENCE_WAVEFORMS = {
 export function createReferenceSentMessages() {
   return [
     {
-      id: 'reference-previous',
-      type: 'sent',
-      kind: 'text',
-      text: 'On my way home now — see you in a few minutes!',
-      referencePrevious: true,
+      id: 'reference-sent-title',
+      isTitle: true,
+      text: '前天 00:32',
     },
     {
       id: 'reference-sent-voice',
       type: 'sent',
       kind: 'voice',
-      audioUrl: asset('media/voice-reference-4s.wav'),
-      duration: 4,
+      audioUrl: asset('media/voice-reference-sent.wav'),
+      duration: 0.4,
       waveform: REFERENCE_WAVEFORMS.sent,
-      bars: 38,
-      transcript: "I hope you're having a really wonderful\nday, mama",
-      transcribed: true,
-      transcriptOpen: true,
-      transcriptMode: 'inline',
-      delivery: 'Delivered',
-      keepable: true,
+      bars: 39,
+      // The reference crop shows the first six of the 39 bars played while
+      // the floored clock still reads 00:00. Start the short mock clip there.
+      initialSeek: 0.0615,
       speed: 1,
     },
   ];

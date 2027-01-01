@@ -3,7 +3,7 @@
    the audio-specific waveform, timeline, speed menu and preview layout. */
 
 .voice-player-slot {
-  width: min(242px, calc(86vw - 46px));
+  width: min(15.125rem, calc(86vw - 2.875rem));
   max-width: 100%;
   min-width: 0;
 }
@@ -18,7 +18,7 @@
   --voice-focus-color: var(--voice-foreground);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -29,6 +29,79 @@
   --voice-bubble-bg: var(--f7-theme-color, #0060c0);
   --voice-foreground: var(--f7-message-sent-text-color, #fff);
   --voice-focus-color: var(--voice-foreground);
+}
+
+/* Sent voice bubble from the full-screen iPhone reference: green #65c766, a white
+   1.5rem play circle with a green triangle, a 39-bar waveform, a 0.8125rem semibold
+   duration and no transcript or delivery footer. */
+.message.message-sent.message-voice .message-bubble {
+  padding: 0.166875rem 1rem 0.583125rem;
+  background: #65c766;
+  color: #fff;
+  /* The new reference has a 3.520625rem body with the classic drop tail
+     extending 0.395625rem below it. F7's stock sent mask keeps the body at full
+     box height, so this one bubble draws the measured silhouette instead. */
+  -webkit-mask-box-image: initial !important;
+  border-radius: 0;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20271.33%2063'%20preserveAspectRatio%3D'none'%3E%3Cpath%20fill%3D'white'%20d%3D'M%2019%200%20H%20252.33%20A%2019%2019%200%200%201%20271.33%2019%20V%2037.33%20A%2019%2019%200%200%201%20252.33%2056.33%20H%2019%20A%2019%2019%200%200%201%200%2037.33%20V%2019%20A%2019%2019%200%200%201%2019%200%20Z'%2F%3E%3Cpath%20fill%3D'white'%20d%3D'M%20251.5%2055%20H%20261.33%20C%20262.2%2058.2%20262.9%2060.4%20263%2062.67%20C%20261.7%2062.5%20260.35%2062%20259.2%2061.2%20C%20256.2%2059%20253.2%2057.1%20252%2056.33%20Z'%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20271.33%2063'%20preserveAspectRatio%3D'none'%3E%3Cpath%20fill%3D'white'%20d%3D'M%2019%200%20H%20252.33%20A%2019%2019%200%200%201%20271.33%2019%20V%2037.33%20A%2019%2019%200%200%201%20252.33%2056.33%20H%2019%20A%2019%2019%200%200%201%200%2037.33%20V%2019%20A%2019%2019%200%200%201%2019%200%20Z'%2F%3E%3Cpath%20fill%3D'white'%20d%3D'M%20251.5%2055%20H%20261.33%20C%20262.2%2058.2%20262.9%2060.4%20263%2062.67%20C%20261.7%2062.5%20260.35%2062%20259.2%2061.2%20C%20256.2%2059%20253.2%2057.1%20252%2056.33%20Z'%2F%3E%3C%2Fsvg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.message.message-sent.message-voice .voice-player-slot {
+  width: 14.958125rem;
+}
+
+.message.message-sent.message-voice .voice-player {
+  --voice-bubble-bg: #65c766;
+  --voice-foreground: #fff;
+  --voice-focus-color: var(--voice-foreground);
+}
+
+.message.message-sent.message-voice .voice-player__main {
+  gap: 0;
+  min-height: 3.1875rem;
+}
+
+.message.message-sent.message-voice .voice-player__play {
+  margin: -0.625rem 0.145625rem -0.625rem -0.625rem;
+  padding: 0.625rem;
+  --f7-button-height: 2.75rem;
+}
+
+.message.message-sent.message-voice .voice-player__scrubber {
+  height: 2.1875rem;
+}
+
+.message.message-sent.message-voice .voice-player__wave-bg,
+.message.message-sent.message-voice .voice-player__wave-fg {
+  gap: 0.125rem;
+}
+
+.message.message-sent.message-voice .voice-player__bar {
+  max-width: 0.125rem;
+}
+
+.message.message-sent.message-voice .voice-player__wave-bg {
+  opacity: 0.3;
+}
+
+.message.message-sent.message-voice .voice-player__playhead {
+  display: none;
+}
+
+.message.message-sent.message-voice .voice-player__time {
+  min-width: 2.0625rem;
+  min-height: 3.1875rem;
+  margin-left: 1rem;
+}
+
+.message.message-sent.message-voice .voice-player__total {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.8125rem;
 }
 
 .voice-player--preview {
@@ -44,10 +117,10 @@
 .voice-player__main {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 0.0625rem;
   min-width: 0;
-  min-height: 41px;
-  border-radius: 16px;
+  min-height: 2.5625rem;
+  border-radius: 1rem;
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
@@ -55,7 +128,7 @@
 
 .voice-player--preview .voice-player__main {
   flex: 1 1 auto;
-  min-height: 36px;
+  min-height: 2.25rem;
 }
 
 .voice-player__audio {
@@ -73,48 +146,54 @@
 }
 
 .voice-button .f7-icons {
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1;
 }
 
 .voice-player__play .f7-icons {
-  font-size: 16px;
-  /* The Framework7 play/pause glyphs sit half a pixel above the icon box's
-     geometric centre; nudge them onto the circle's visual centre. */
-  transform: translateY(0.5px);
+  font-size: 1rem;
+  /* A play triangle's area centroid sits 0.09em left of its bounding-box
+     centre. Translate so the triangle's area centre, not its bounding box,
+     coincides with the button's circle centre. */
+  transform: translateX(0.09em);
+}
+
+.voice-player.is-playing .voice-player__play .f7-icons {
+  /* Pause bars are symmetric and already centred in the icon box. */
+  transform: none;
 }
 
 .voice-player__play {
   position: relative;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  margin: -7px 0 -7px -7px;
-  padding: 7px;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.4375rem 0 -0.4375rem -0.4375rem;
+  padding: 0.4375rem;
   border-radius: 50%;
   background-clip: content-box;
-  --f7-button-height: 44px;
+  --f7-button-height: 2.75rem;
   --f7-button-fill-bg-color: var(--voice-foreground);
   --f7-button-fill-text-color: var(--voice-bubble-bg);
   --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 82%, transparent);
 }
 
-/* The button keeps a 44×44 hit box and draws a 30px circle in its content
+/* The button keeps a 44×44 hit box and draws a 1.875rem circle in its content
    box. Negative margins remove the transparent padding from layout, so the
    visible spacing and the scrubbable waveform geometry stay unchanged. */
 
 .voice-player--preview .voice-player__play {
-  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 14%, transparent);
-  --f7-button-fill-text-color: var(--p-text-primary, var(--f7-text-color));
-  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 24%, transparent);
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--f7-text-color) 14%, transparent);
+  --f7-button-fill-text-color: var(--f7-text-color);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--f7-text-color) 24%, transparent);
 }
 
 .voice-player__scrubber {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
-  border-radius: 6px;
+  height: 1.75rem;
+  border-radius: 0.375rem;
   cursor: pointer;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
@@ -135,7 +214,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1px;
+  gap: 0.0625rem;
   overflow: hidden;
   pointer-events: none;
 }
@@ -151,12 +230,18 @@
 .voice-player__bar {
   flex: 1 1 0;
   width: auto;
-  max-width: 3px;
+  max-width: 0.1875rem;
   min-width: 0;
   height: var(--voice-bar-height, 20%);
-  min-height: 2px;
-  border-radius: 999px;
+  min-height: 0.125rem;
+  border-radius: 62.4375rem;
   background: currentColor;
+}
+
+/* Preview waveforms include linear midpoints between adjacent samples; they
+   stay out of the resting layout and are revealed only while scrubbing. */
+.voice-player--preview .voice-player__bar--interpolated {
+  display: none;
 }
 
 .voice-player__playhead {
@@ -164,29 +249,29 @@
   top: 0;
   bottom: 0;
   left: var(--voice-progress, 0%);
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 999px;
+  width: 0.125rem;
+  margin-left: -0.0625rem;
+  border-radius: 62.4375rem;
   background: currentColor;
   pointer-events: none;
 }
 
 .voice-player__time {
   flex: none;
-  min-width: 44px;
-  min-height: 41px;
-  margin-left: 7px;
+  min-width: 2.75rem;
+  min-height: 2.5625rem;
+  margin-left: 0.4375rem;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
-  gap: 2px;
+  gap: 0.125rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .voice-player--preview .voice-player__time {
-  min-height: 32px;
+  min-height: 2rem;
 }
 
 .voice-player__speed {
@@ -195,13 +280,13 @@
   width: auto;
   position: relative;
   overflow: visible;
-  --f7-button-height: 28px;
-  --f7-button-min-width: 44px;
-  --f7-button-padding-horizontal: 6px;
+  --f7-button-height: 1.75rem;
+  --f7-button-min-width: 2.75rem;
+  --f7-button-padding-horizontal: 0.375rem;
   --f7-button-fill-bg-color: color-mix(in srgb, var(--voice-foreground) 18%, transparent);
   --f7-button-fill-text-color: var(--voice-foreground);
   --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 28%, transparent);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -213,7 +298,7 @@
 
 .voice-player__total {
   display: block;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -221,7 +306,7 @@
 
 .voice-player__elapsed {
   display: none;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -241,12 +326,12 @@
   position: relative;
   width: auto;
   overflow: visible;
-  --f7-button-height: 28px;
-  --f7-button-padding-horizontal: 8px;
-  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 14%, transparent);
-  --f7-button-fill-text-color: var(--p-text-primary, var(--f7-text-color));
-  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 24%, transparent);
-  font-size: 12px;
+  --f7-button-height: 1.75rem;
+  --f7-button-padding-horizontal: 0.5rem;
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--f7-text-color) 14%, transparent);
+  --f7-button-fill-text-color: var(--f7-text-color);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--f7-text-color) 24%, transparent);
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -254,7 +339,7 @@
 }
 
 .voice-player__continue .f7-icons {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1;
 }
 
@@ -264,14 +349,14 @@
   position: relative;
   flex: none;
   overflow: visible;
-  --f7-button-padding-horizontal: 0px;
+  --f7-button-padding-horizontal: 0;
   --f7-button-text-color: var(--voice-foreground);
   --f7-button-pressed-text-color: var(--voice-foreground);
   --f7-button-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 15%, transparent);
 }
 
 .voice-player__transcript {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.35;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -280,15 +365,15 @@
 /* Sent transcription state from the reference: the text sits inside the
    bubble without a disclosure button. */
 .voice-player--inline {
-  gap: 15px;
-  padding-bottom: 2.5px;
-  padding-top: 11.5px;
+  gap: 0.9375rem;
+  padding-bottom: 0.15625rem;
+  padding-top: 0.71875rem;
 }
 
 .voice-player__transcript--inline {
-  width: calc(100% + 2px);
-  font-size: 13px;
-  line-height: 16.5px;
+  width: calc(100% + 0.125rem);
+  font-size: 0.8125rem;
+  line-height: 1.03125rem;
 }
 
 .voice-player__transcript[hidden] {
@@ -298,8 +383,8 @@
 /* The speed menu uses the Framework7 Popover surface and Button rows. */
 
 .popover.voice-speed-popover {
-  --f7-popover-width: 224px;
-  width: 224px;
+  --f7-popover-width: 14rem;
+  width: 14rem;
 }
 
 .voice-speed-popover .popover-inner {
@@ -309,20 +394,20 @@
 .voice-speed-menu {
   display: flex;
   flex-direction: column;
-  padding: 4px;
+  padding: 0.25rem;
 }
 
 .voice-speed-option {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
-  --f7-button-height: 44px;
-  --f7-button-padding-horizontal: 10px;
-  --f7-button-border-radius: 10px;
-  --f7-button-text-color: var(--p-text-primary, var(--f7-text-color));
-  --f7-button-pressed-text-color: var(--p-text-primary, var(--f7-text-color));
-  --f7-button-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 8%, transparent);
-  font-size: 16px;
+  --f7-button-height: 2.75rem;
+  --f7-button-padding-horizontal: 0.625rem;
+  --f7-button-border-radius: 0.625rem;
+  --f7-button-text-color: var(--f7-text-color);
+  --f7-button-pressed-text-color: var(--f7-text-color);
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--f7-text-color) 8%, transparent);
+  font-size: 1rem;
   font-weight: 500;
   line-height: 1.2;
 }
@@ -339,14 +424,14 @@
 
 .voice-speed-check {
   flex: none;
-  width: 18px;
+  width: 1.125rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .voice-speed-check .f7-icons {
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1;
 }
 
@@ -357,8 +442,8 @@
 .voice-player__continue:focus-visible,
 .voice-player__transcript-toggle:focus-visible,
 .voice-speed-option:focus-visible {
-  outline: 2px solid var(--f7-theme-color);
-  outline-offset: 2px;
+  outline: 0.125rem solid var(--f7-theme-color);
+  outline-offset: 0.125rem;
 }
 
 .voice-player .voice-player__play:focus-visible,
@@ -369,79 +454,109 @@
 }
 
 .voice-player__scrubber:focus-visible {
-  outline: 2px solid var(--voice-focus-color);
-  outline-offset: 4px;
+  outline: 0.125rem solid var(--voice-focus-color);
+  outline-offset: 0.25rem;
 }
 
 .voice-speed-option:focus-visible {
-  outline-offset: -2px;
+  outline-offset: -0.125rem;
 }
 
-/* Touch models: enlarge hit targets without changing the compact capsules. */
+/* Mobile touch targets: enlarge hit areas without changing compact capsules. */
 
-@media (max-width: 719.98px), (pointer: coarse) {
-  .voice-player__main {
-    min-height: 44px;
-  }
-
-  .voice-player__speed::after,
-  .voice-player__continue::after,
-  .voice-player__transcript-toggle::after {
-    content: '';
-    position: absolute;
-    inset: -8px 0;
-  }
+.voice-player__main {
+  min-height: 2.75rem;
 }
 
-/* Reference preview: relative to the untouched F7 40px leading button, the
-   preview capsule is 78px high and its play/send actions are 40px. */
+.voice-player__speed::after,
+.voice-player__continue::after,
+.voice-player__transcript-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem 0;
+}
+
+/* Compact preview from the full-screen iPhone 16 capture. At a 24.5625rem
+   viewport the capsule is 17.7294rem by 3.9375rem with a 1.96875rem radius;
+   the F7 2.5rem X sits outside it. The play circle is 1.916875rem, the pill
+   is 3.645625rem by 1.520625rem and the resting waveform shows 21 bars. F7
+   centres the X, the measured 0.770625rem row gap and the capsule-sized area
+   together; the reference X disc is 2.583125rem wide, so with a 2.5rem F7
+   control the X and capsule sit within a fraction of a rem of the crop. */
 
 .voice-composer--preview .voice-player--preview .voice-player__main {
-  --voice-preview-gap: 15px;
-  gap: var(--voice-preview-gap);
+  gap: 0;
+  min-height: 1.916875rem;
 }
 
 .voice-composer--preview .voice-player--preview .voice-player__play {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  margin: 0;
-  padding: 0;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  /* The 2.75rem F7 Button stays the touch target. Its 0.416563rem transparent
+     padding draws a 1.916875rem circle in the content box; the negative left
+     margin puts that circle on the capsule's 1rem inset while the right
+     margin contributes the 1.083125rem lead-in to the waveform. */
+  margin: -0.416563rem 0.666687rem -0.416563rem -0.416563rem;
+  padding: 0.416563rem;
   border-radius: 50%;
-  background-clip: border-box;
-  --f7-button-height: 40px;
+  background-clip: content-box;
+  --f7-button-height: 2.75rem;
   transition:
     width 280ms cubic-bezier(0.32, 0.72, 0, 1),
     min-width 280ms cubic-bezier(0.32, 0.72, 0, 1),
-    margin-right 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    padding 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    margin 280ms cubic-bezier(0.32, 0.72, 0, 1),
     opacity 160ms ease,
     transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.voice-composer--preview .voice-player--preview .voice-player__play .f7-icons {
-  font-size: 20px;
+.voice-composer--preview .voice-player--preview .voice-player__scrubber {
+  height: 0.708125rem;
 }
 
-.voice-composer--preview .voice-player--preview .voice-player__scrubber {
-  height: 19px;
+.voice-composer--preview .voice-player--preview .voice-player__wave-bg,
+.voice-composer--preview .voice-player--preview .voice-player__wave-fg {
+  gap: 0.125rem;
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__bar {
+  max-width: 0.125rem;
 }
 
 .voice-composer--preview .voice-player--preview .voice-player__time {
-  min-width: 70px;
-  min-height: 40px;
-  margin-left: 0;
+  min-width: 3.645625rem;
+  min-height: 1.916875rem;
+  margin-left: 0.75rem;
   transition: min-width 280ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.voice-composer--preview .voice-player--preview.is-playing .voice-player__time {
+  /* While playing, only the elapsed label is shown. The slot contracts to
+     that label so the waveform keeps the normal 0.75rem gap to the time text. */
+  min-width: 1.3125rem;
+}
+
 .voice-composer--preview .voice-player--preview .voice-player__continue {
-  min-width: 70px;
+  width: 3.645625rem;
+  min-width: 3.645625rem;
+  height: 1.520625rem;
   justify-content: center;
-  --f7-button-height: 30px;
-  --f7-button-padding-horizontal: 10px;
-  font-size: 13px;
+  gap: 0.0625rem;
+  --f7-button-height: 1.520625rem;
+  --f7-button-padding-horizontal: 0.5rem;
+  /* The centred glyph sits 0.25rem inside its 1rem icon box. These asymmetric
+     insets place the plus and the digits exactly where `06` has them while
+     keeping the fixed 3.645625rem pill. */
+  padding: 0 0.685625rem 0 0.270625rem;
+  font-size: 0.8125rem;
   transition:
+    width 280ms cubic-bezier(0.32, 0.72, 0, 1),
     min-width 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 220ms cubic-bezier(0.32, 0.72, 0, 1),
     padding 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    gap 280ms cubic-bezier(0.32, 0.72, 0, 1),
     font-size 220ms cubic-bezier(0.32, 0.72, 0, 1),
     background-color 180ms ease,
     box-shadow 180ms ease,
@@ -449,7 +564,9 @@
 }
 
 .voice-composer--preview .voice-player--preview .voice-player__continue .f7-icons {
-  font-size: 16px;
+  flex: none;
+  width: 1rem;
+  font-size: 0.75rem;
   overflow: hidden;
   transition:
     width 240ms cubic-bezier(0.32, 0.72, 0, 1),
@@ -458,7 +575,24 @@
 }
 
 .voice-composer--preview .voice-player--preview .voice-player__continue > span {
+  margin-left: 0;
   transition: margin-left 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Dark preview controls use the measured play-circle and pill fills from the
+   full-screen iPhone capture instead of the generic translucent white mix. */
+html.dark .voice-composer--preview .voice-player--preview .voice-player__play {
+  --f7-button-fill-bg-color: #3d3c3f;
+  --f7-button-fill-pressed-bg-color: #424046;
+}
+
+html.dark .voice-composer--preview .voice-player--preview .voice-player__continue {
+  --f7-button-fill-bg-color: #363538;
+  --f7-button-fill-pressed-bg-color: #424046;
+}
+
+html.dark .voice-composer--preview .voice-player--preview .voice-player__wave-bg {
+  opacity: 0.345;
 }
 
 /* Hold-and-drag scrub state. The waveform and total time become the only
@@ -467,29 +601,37 @@
 .voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__play {
   width: 0;
   min-width: 0;
-  margin-right: calc(var(--voice-preview-gap, 15px) * -1);
+  height: 0;
+  margin: 0;
+  padding: 0;
   opacity: 0;
-  transform: translateX(-10px) scale(0.78);
+  transform: translateX(-0.625rem) scale(0.78);
   pointer-events: none;
 }
 
 .voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__time {
-  min-width: 84px;
+  /* Match the 1.0625rem total-time text so the slot adds no empty gap while it
+     holds its measured width. */
+  min-width: 2.125rem;
 }
 
 .voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue,
 .voice-composer--preview.is-scrubbing-preview .voice-player.is-playing .voice-player__continue {
   display: inline-flex;
   justify-content: flex-end;
-  min-width: 84px;
+  width: 2.125rem;
+  min-width: 2.125rem;
+  height: auto;
   padding-left: 0;
   padding-right: 0;
-  font-size: 17px;
+  gap: 0;
+  font-size: 1.0625rem;
   font-weight: 600;
   color: var(--voice-foreground);
   background-color: transparent;
   box-shadow: none;
   pointer-events: none;
+  --f7-button-height: auto;
   --f7-button-fill-bg-color: transparent;
   --f7-button-fill-pressed-bg-color: transparent;
   --f7-button-fill-text-color: var(--voice-foreground);
@@ -498,7 +640,7 @@
 .voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue .f7-icons {
   width: 0;
   opacity: 0;
-  transform: translateX(-4px);
+  transform: translateX(-0.25rem);
 }
 
 .voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue > span {
@@ -509,16 +651,41 @@
   display: none;
 }
 
-@media (max-width: 520px) {
-  .voice-composer--preview .voice-player--preview .voice-player__bar:nth-child(even) {
+/* The reference's resting preview shows 21 evenly thinned samples. Midpoints
+   stay hidden until a scrub, and the two narrow-screen groups reduce the rest
+   view to 13 then 5 bars so the controls always fit. */
+.voice-player--preview .voice-player__bar--interpolated,
+.voice-player--preview .voice-player__bar--rest-hidden {
+  display: none;
+}
+
+@media (max-width: 22.5rem) {
+  .voice-player--preview .voice-player__bar--rest-tight {
     display: none;
   }
 }
 
-@media (max-width: 360px) {
-  .voice-composer--preview .voice-player--preview .voice-player__bar:nth-child(4n + 3) {
+@media (max-width: 21.87375rem) {
+  .voice-player--preview .voice-player__bar--rest-tighter {
     display: none;
   }
+
+  .voice-composer--preview .voice-player--preview .voice-player__wave-bg,
+  .voice-composer--preview .voice-player--preview .voice-player__wave-fg {
+    gap: 0.0625rem;
+  }
+}
+
+/* The scrub view shows every source sample plus its interpolated midpoint.
+   This rule sits after the rest-density rules so equal specificity resolves
+   in favour of the denser waveform. */
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__bar {
+  display: block;
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__wave-bg,
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__wave-fg {
+  gap: 0.0625rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

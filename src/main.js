@@ -1,6 +1,5 @@
 import Framework7 from 'framework7/bundle';
 import 'framework7/css/bundle';
-import '@codedgar/puppertino/css/puppertino.min.css';
 import 'framework7-icons/css/framework7-icons.css';
 import './styles.css';
 
@@ -54,7 +53,6 @@ const dom = {
   srLive: $('#srLive'),
 };
 
-const desktopMq = window.matchMedia('(min-width: 720px)');
 const coarsePointerMq = window.matchMedia('(pointer: coarse)');
 
 let f7Messages = null;
@@ -132,7 +130,7 @@ function enhanceVoicePlayers(root = dom.messages) {
     if (slot.f7VoicePlayer) return;
     const message = getVoiceMessageById(slot.dataset.voiceSlot);
     if (!message) return;
-    app.voicePlayer.create({
+    const player = app.voicePlayer.create({
       el: slot,
       id: message.id,
       type: message.type,
@@ -163,6 +161,9 @@ function enhanceVoicePlayers(root = dom.messages) {
         },
       },
     });
+    if (Number.isFinite(Number(message.initialSeek)) && Number(message.initialSeek) > 0) {
+      player.seek(Number(message.initialSeek), { silent: true });
+    }
   });
 }
 
@@ -201,7 +202,7 @@ function toF7Message(message) {
   const result = {
     type: message.type,
     kind: message.kind,
-    cssClass: message.referencePrevious ? 'reference-previous' : '',
+    cssClass: '',
     attrs: { 'data-id': message.id },
   };
   if (message.kind === 'text') {
@@ -440,12 +441,6 @@ function openLocationActions() {
     closeOnEscape: true,
     buttons: [[{ text: 'Send a location', label: true }, ...placeButtons], [{ text: 'Cancel', color: 'red' }]],
   };
-  // F7 converts to a popover when targetEl is set on a desktop device. Keep
-  // the prototype breakpoint width-based: only request it from 720px up.
-  if (desktopMq.matches) {
-    params.convertToPopover = true;
-    params.targetEl = dom.moreBtn;
-  }
   const actions = app.actions.create(params);
   actions.open();
 }
@@ -499,12 +494,6 @@ function openMoreActions() {
       ],
     ],
   };
-  // A phone-width viewport gets F7's grid Action Sheet; wider viewports get
-  // the equivalent Actions popover. Decide by viewport, not by device.
-  if (desktopMq.matches) {
-    params.convertToPopover = true;
-    params.targetEl = dom.moreBtn;
-  }
   actions = app.actions.create(params);
   actions.open();
 }
@@ -535,7 +524,7 @@ function openEmojiPicker() {
   popover = app.popover.create({
     content: emojiPopoverMarkup(),
     targetEl: dom.moreBtn,
-    backdrop: !desktopMq.matches,
+    backdrop: true,
     closeByOutsideClick: true,
     closeOnEscape: true,
     animate: true,
@@ -601,8 +590,8 @@ function cameraSheetHtml() {
             <strong>Camera unavailable</strong>
             <p id="cameraErrorText"></p>
             <div class="camera-error-actions">
-              <button type="button" class="p-button p-button-touch" id="cameraPickFileBtn">Choose a photo</button>
-              <button type="button" class="p-button p-button-touch p-button-primary" id="cameraRetryBtn">Try again</button>
+              <button type="button" class="camera-button" id="cameraPickFileBtn">Choose a photo</button>
+              <button type="button" class="camera-button camera-button--primary" id="cameraRetryBtn">Try again</button>
             </div>
           </div>
           <div class="camera-rec-badge" id="cameraRecBadge" hidden>
@@ -621,12 +610,12 @@ function cameraSheetHtml() {
             <button type="button" class="button button-small" data-camera-mode="video" aria-pressed="false">Video</button>
           </div>
           <div class="camera-buttons">
-            <button type="button" class="p-button p-button-touch" id="cameraSwitchBtn">Flip</button>
+            <button type="button" class="camera-button" id="cameraSwitchBtn">Flip</button>
             <button type="button" class="camera-shutter" id="cameraShutter" aria-label="Take photo" title="Take photo">
               <span aria-hidden="true"></span>
             </button>
-            <button type="button" class="p-button p-button-touch" id="cameraRetakeBtn" hidden>Retake</button>
-            <button type="button" class="p-button p-button-touch p-button-primary" id="cameraUseBtn" hidden>Use photo</button>
+            <button type="button" class="camera-button" id="cameraRetakeBtn" hidden>Retake</button>
+            <button type="button" class="camera-button camera-button--primary" id="cameraUseBtn" hidden>Use photo</button>
           </div>
         </div>
       </div>
@@ -1215,7 +1204,7 @@ function onAnyAudioPlay(event) {
 function setupViewportHeight() {
   const apply = () => {
     const height = window.visualViewport?.height || window.innerHeight;
-    document.documentElement.style.setProperty('--app-height', `${Math.round(height)}px`);
+    document.documentElement.style.setProperty('--app-height', `${(Math.round(height) / 16).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}rem`);
     if (f7Messages) {
       window.requestAnimationFrame(() => f7Messages.scroll(0));
     }
@@ -1246,7 +1235,12 @@ function bindEvents() {
 }
 
 function boot() {
-  if (REFERENCE_MODE === 'preview' || REFERENCE_MODE === 'typed' || REFERENCE_MODE === 'recording') {
+  if (
+    REFERENCE_MODE === 'preview' ||
+    REFERENCE_MODE === 'typed' ||
+    REFERENCE_MODE === 'recording' ||
+    REFERENCE_MODE === 'sent'
+  ) {
     app.setDarkMode(true);
   }
   createMessagesInstance();
@@ -1256,7 +1250,7 @@ function boot() {
   setupViewportHeight();
   announce('Conversation with Maya Chen loaded.');
   if (REFERENCE_MODE === 'typed') {
-    dom.composerInput.value = 'Texting me to say hi and I was just';
+    dom.composerInput.value = 'The only way you will 😁';
     voiceComposer.refreshAction();
     dom.composerInput.focus({ preventScroll: true });
     dom.composerInput.setSelectionRange(dom.composerInput.value.length, dom.composerInput.value.length);

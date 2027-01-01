@@ -5,63 +5,61 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="Tandem — a bubble list and composer chat prototype built with Framework7 and Puppertino." />
+    <meta name="description" content="Tandem — a mobile conversation prototype built with Framework7." />
     <title>Tandem — Chat</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <script type="module" src="/src/main.js"></script>
   </head>
-  <body class="p-auto-dark-mode">
+  <body>
     <div id="app" class="chat-root" role="main">
-      <div class="p-window chat-window" id="appWindow">
-        <h1 class="sr-only">Conversation with Maya Chen</h1>
+      <h1 class="sr-only">Conversation with Maya Chen</h1>
 
-        <div class="page-content messages-content chat-body" id="chatBody" tabindex="-1">
-          <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Maya Chen"></div>
-        </div>
+      <div class="page-content messages-content chat-body" id="chatBody" tabindex="-1">
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Maya Chen"></div>
+      </div>
 
-        <div class="chat-composer" id="composerDock">
-          <div id="textComposer">
-            <div class="toolbar messagebar chat-messagebar voice-composer" id="chatMessagebar">
-              <div class="toolbar-inner">
-                <div class="toolbar-pane">
-                  <a
-                    href="#"
-                    class="link icon-only"
-                    id="moreBtn"
-                    role="button"
-                    data-voice-composer-leading
-                    aria-label="More actions"
-                    title="More"
-                  >
-                    <i class="icon f7-icons" id="moreIcon" aria-hidden="true">plus</i>
-                  </a>
-                </div>
-                <div class="messagebar-area">
-                  <textarea
-                    id="composerInput"
-                    class="resizable"
-                    placeholder="iMessage"
-                    aria-label="Message"
-                    rows="1"
-                  ></textarea>
-                  <div class="voice-composer__stage" id="voiceComposerStage" data-voice-composer-stage hidden></div>
-                  <button
-                    type="button"
-                    id="composerAction"
-                    class="button button-round voice-composer__action"
-                    data-voice-composer-action
-                    aria-label="Record a voice message"
-                    aria-describedby="composerHint"
-                    title="轻点并按住以录制和发送音频"
-                  >
-                    <i class="icon f7-icons" id="composerActionIcon" aria-hidden="true">waveform</i>
-                  </button>
-                </div>
+      <div class="chat-composer" id="composerDock">
+        <div id="textComposer">
+          <div class="toolbar messagebar chat-messagebar voice-composer" id="chatMessagebar">
+            <div class="toolbar-inner">
+              <div class="toolbar-pane">
+                <a
+                  href="#"
+                  class="link icon-only"
+                  id="moreBtn"
+                  role="button"
+                  data-voice-composer-leading
+                  aria-label="More actions"
+                  title="More"
+                >
+                  <i class="icon f7-icons" id="moreIcon" aria-hidden="true">plus</i>
+                </a>
+              </div>
+              <div class="messagebar-area">
+                <textarea
+                  id="composerInput"
+                  class="resizable"
+                  placeholder="信息 · 短信"
+                  aria-label="Message"
+                  rows="1"
+                ></textarea>
+                <div class="voice-composer__stage" id="voiceComposerStage" data-voice-composer-stage hidden></div>
+                <button
+                  type="button"
+                  id="composerAction"
+                  class="button button-round voice-composer__action"
+                  data-voice-composer-action
+                  aria-label="Record a voice message"
+                  aria-describedby="composerHint"
+                  title="轻点并按住以录制和发送音频"
+                >
+                  <i class="icon f7-icons" id="composerActionIcon" aria-hidden="true">waveform</i>
+                </button>
               </div>
             </div>
           </div>
-          <span class="sr-only" id="composerHint" data-voice-composer-hint>轻点并按住以录制和发送音频</span>
         </div>
+        <span class="sr-only" id="composerHint" data-voice-composer-hint>轻点并按住以录制和发送音频</span>
       </div>
 
       <input type="file" id="imageInput" accept="image/*" multiple hidden />

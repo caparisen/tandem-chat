@@ -71,5 +71,5 @@ export function formatVoiceElapsed(seconds = 0, { padded = false } = {}) {
 export function formatVoiceDuration(seconds = 0, { padded = true } = {}) {
   const value = Number(seconds) || 0;
   if (value <= 0) return padded ? '00:00' : '0:00';
-  return formatVoiceClock(Math.max(1, Math.round(value)), padded);
+  return formatVoiceClock(Math.round(value), padded);
 }
