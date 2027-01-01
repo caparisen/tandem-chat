@@ -4,8 +4,22 @@ import '@codedgar/puppertino/css/puppertino.min.css';
 import 'framework7-icons/css/framework7-icons.css';
 import './styles.css';
 
-import { EMOJI, LOCATIONS, REPLY_POOLS, VOICE_WAVEFORMS, createInitialMessages } from './data.js';
+import VoicePlayerPlugin from './components/voice-player.js';
+import VoiceComposerPlugin from './components/voice-composer.js';
+import { createDemoVoiceCapture } from './demo-voice-capture.js';
+import {
+  EMOJI,
+  LOCATIONS,
+  REFERENCE_WAVEFORMS,
+  REPLY_POOLS,
+  VOICE_WAVEFORMS,
+  createInitialMessages,
+  createReferenceSentMessages,
+} from './data.js';
 import { asset, escapeAttr, escapeHtml, formatElapsed, icon, uid } from './lib.js';
+
+Framework7.use(VoicePlayerPlugin);
+Framework7.use(VoiceComposerPlugin);
 
 const app = new Framework7({
   el: '#app',
@@ -17,22 +31,10 @@ const app = new Framework7({
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-const cssEscape = (value) =>
-  window.CSS && typeof window.CSS.escape === 'function'
-    ? window.CSS.escape(String(value))
-    : String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
 
-const MAX_RECORD_SECONDS = 120;
 const MAX_VIDEO_SECONDS = 60;
 const MAX_ATTACHMENTS = 6;
-const SPEEDS = [1, 1.25, 1.5, 2];
-const VOICE_BARS = 32;
-const RECORD_BARS = 48;
-const HOLD_TO_RECORD_MS = 220;
-const VOICE_CLICK_SUPPRESSION_MS = 400;
-const SILENT_EMPTY_STOP_SECONDS = 0.7;
-const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-const AudioContextApi = window.AudioContext || window.webkitAudioContext || null;
+const REFERENCE_MODE = new URLSearchParams(window.location.search).get('reference');
 const VIDEO_FALLBACK_POSTER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#3a3a3c"/><path d="M38 30l30 18-30 18z" fill="#fff"/></svg>',
 )}`;
@@ -40,14 +42,14 @@ const VIDEO_FALLBACK_POSTER = `data:image/svg+xml;charset=utf-8,${encodeURICompo
 const dom = {
   chatBody: $('#chatBody'),
   messages: $('#messages'),
-  textComposer: $('#textComposer'),
   messagebarEl: $('#chatMessagebar'),
-  recordPanel: $('#recordPanel'),
-  previewPanel: $('#previewPanel'),
   moreBtn: $('#moreBtn'),
+  moreIcon: $('#moreIcon'),
   composerInput: $('#composerInput'),
   composerAction: $('#composerAction'),
   composerActionIcon: $('#composerActionIcon'),
+  composerStage: $('#voiceComposerStage'),
+  composerHint: $('#composerHint'),
   imageInput: $('#imageInput'),
   srLive: $('#srLive'),
 };
@@ -56,61 +58,19 @@ const desktopMq = window.matchMedia('(min-width: 720px)');
 const coarsePointerMq = window.matchMedia('(pointer: coarse)');
 
 let f7Messages = null;
-let messagebar = null;
+let voiceComposer = null;
 let activeEmojiPopover = null;
-let activeSpeedPopover = null;
-let activeTranscriptPopover = null;
-let activeVoiceErrorPopover = null;
 let emojiCaret = null;
 let announceTimer = 0;
-let composerHold = null;
-let suppressVoiceClick = false;
-let suppressVoiceClickTimer = 0;
-let voiceReleaseBarrier = Promise.resolve();
-let composerActionObserver = null;
 
 const attachmentsMeta = new Map();
-const attachmentTimers = new Map();
-
-function createVoiceState() {
-  return {
-    mode: 'idle',
-    error: null,
-    stream: null,
-    recorder: null,
-    inputLabel: '',
-    chunks: [],
-    mimeType: '',
-    startedAt: 0,
-    elapsed: 0,
-    timer: 0,
-    speechSupported: Boolean(SpeechRecognitionApi),
-    speechUnavailable: false,
-    speechStopped: false,
-    speechActive: false,
-    speechRetries: 0,
-    recognition: null,
-    preview: null,
-    sendTimer: 0,
-    editedTranscript: '',
-    finalTranscript: '',
-    interimTranscript: '',
-    audioContext: null,
-    mediaSource: null,
-    analyser: null,
-    levelData: null,
-    levelUseFloat: false,
-    levelTimer: 0,
-    levels: [],
-    snapshotBlob: null,
-    sending: false,
-    discard: false,
-  };
-}
-
 const state = {
-  messages: createInitialMessages(),
-  voice: createVoiceState(),
+  messages:
+    REFERENCE_MODE === 'sent'
+      ? createReferenceSentMessages()
+      : REFERENCE_MODE === 'preview' || REFERENCE_MODE === 'typed' || REFERENCE_MODE === 'recording'
+        ? []
+        : createInitialMessages(),
   camera: null,
   replyIndex: 0,
   pending: { showTimer: 0, replyTimer: 0 },
@@ -141,180 +101,85 @@ function formatText(text = '') {
 }
 
 function focusedOnComposer() {
-  if (!coarsePointerMq.matches && state.voice.mode === 'idle') {
+  if (!coarsePointerMq.matches && voiceComposer?.mode === 'idle') {
     dom.composerInput.focus({ preventScroll: true });
   }
 }
 
 /* --------------------------------------------------------------------------
-   Bubble list — F7 Messages handles rendering, bubbles and auto-layout.
-   Only text, voice, and composer-driven media are shown.
+   Bubble list — F7 Messages renders bubbles, grouping, titles and typing.
+   Voice bubbles are hydrated into the independent VoicePlayer component.
    -------------------------------------------------------------------------- */
 
 function getVoiceMessageById(id) {
-  if (id === 'preview') return state.voice.preview;
   return state.messages.find((message) => message.kind === 'voice' && message.id === id) || null;
 }
 
-function fallbackVoiceWaveform(count = VOICE_BARS, seed = 7) {
-  let value = (Number(seed) || 7) * 9301 + 49297;
-  return Array.from({ length: count }, () => {
-    value = (value * 9301 + 49297) % 233280;
-    return 0.3 + (value / 233280) * 0.58;
+function relayoutMessagesAfterTranscript() {
+  const body = dom.chatBody;
+  const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+  try {
+    f7Messages.layout();
+  } catch {
+    // The list may be between renders while an async transcript arrives.
+  }
+  if (nearBottom) window.requestAnimationFrame(() => f7Messages.scroll(160));
+}
+
+function enhanceVoicePlayers(root = dom.messages) {
+  if (!root) return;
+  $$('.voice-player-slot', root).forEach((slot) => {
+    if (slot.f7VoicePlayer) return;
+    const message = getVoiceMessageById(slot.dataset.voiceSlot);
+    if (!message) return;
+    app.voicePlayer.create({
+      el: slot,
+      id: message.id,
+      type: message.type,
+      audioUrl: message.audioUrl,
+      duration: message.duration,
+      waveform: message.waveform,
+      bars: Number(message.bars) || 38,
+      speed: Number(message.speed) || 1,
+      transcript: message.transcript || '',
+      transcribed: Boolean(message.transcribed),
+      transcriptOpen: Boolean(message.transcriptOpen),
+      transcriptMode: message.transcriptMode || 'toggle',
+      on: {
+        speedchange(player, speed) {
+          message.speed = speed;
+        },
+        transcriptchange(player, detail) {
+          message.transcribed = Boolean(detail?.transcribed ?? player.params.transcribed);
+          message.transcriptOpen = Boolean(detail?.transcriptOpen ?? player.params.transcriptOpen);
+          relayoutMessagesAfterTranscript();
+          announce(message.transcriptOpen ? 'Transcript shown.' : 'Transcript hidden.');
+        },
+        transcriptready() {
+          announce('Transcript ready.');
+        },
+        error() {
+          announce('Voice message could not play.');
+        },
+      },
+    });
   });
 }
 
-function resampleVoiceWaveform(values, count) {
-  const source = Array.isArray(values) ? values : [];
-  const output = [];
-  for (let index = 0; index < count; index += 1) {
-    if (!source.length) {
-      output.push(0);
-      continue;
-    }
-    const start = Math.floor((index / count) * source.length);
-    const end = Math.max(start + 1, Math.floor(((index + 1) / count) * source.length));
-    let maximum = 0;
-    for (let sample = start; sample < Math.min(end, source.length); sample += 1) {
-      maximum = Math.max(maximum, Number(source[sample]) || 0);
-    }
-    output.push(maximum);
-  }
-  return output;
+function destroyVoicePlayers() {
+  $$('.voice-player-slot', dom.messages).forEach((slot) => {
+    slot.f7VoicePlayer?.destroy();
+  });
 }
 
-function visibleVoiceWaveform(values, count = VOICE_BARS) {
-  const source = Array.isArray(values) && values.length ? values : fallbackVoiceWaveform(count);
-  const samples = source.length === count ? source : resampleVoiceWaveform(source, count);
-  return samples.map((value) => Math.max(0.12, Math.min(1, Number(value) || 0.12)));
+function pauseAllVoicePlayers(except = null) {
+  $$('.voice-player', dom.messages).forEach((root) => {
+    const player = root.f7VoicePlayer || root.closest('.voice-player-slot')?.f7VoicePlayer;
+    player?.closeSpeedPopover?.();
+    if (player && player !== except && player.audioEl && !player.audioEl.paused) player.pause();
+  });
 }
 
-function recordedVoiceWaveform(levels, count = VOICE_BARS) {
-  if (!Array.isArray(levels) || !levels.length) return fallbackVoiceWaveform(count, 11);
-  const samples = resampleVoiceWaveform(levels, count);
-  const peak = Math.max(...samples, 0.0001);
-  return samples.map((value) =>
-    Math.max(0.12, Math.min(1, Math.round(Math.pow(value / peak, 0.65) * 100) / 100)),
-  );
-}
-
-function liveRecordingWaveform(levels, count = RECORD_BARS) {
-  const recent = (Array.isArray(levels) ? levels : []).slice(-count).map((value) => Number(value) || 0);
-  const samples = Array.from({ length: count - recent.length }, () => 0).concat(recent);
-  const peak = Math.max(...recent, 0.0001);
-  return samples.map((value) =>
-    value <= 0 ? 0.12 : Math.max(0.12, Math.min(1, Math.pow(value / peak, 0.62))),
-  );
-}
-
-function waveformBarsMarkup(values, className, count = VOICE_BARS) {
-  return visibleVoiceWaveform(values, count)
-    .map(
-      (value) =>
-        `<span class="${className}" style="--voice-bar-height:${Math.round(value * 100)}%"></span>`,
-    )
-    .join('');
-}
-
-function transcriptControlCopy(message) {
-  if (!message.transcript) return null;
-  if (!message.transcribed) {
-    if (message.transcribing) {
-      return { label: 'Transcribing…', aria: 'Transcribing…', disabled: true, expanded: null };
-    }
-    return { label: 'Transcribe', aria: 'Transcribe voice message', disabled: false, expanded: null };
-  }
-  const label = message.transcriptOpen ? 'Hide text' : 'Show text';
-  return {
-    label,
-    aria: `${label} of the voice message`,
-    disabled: false,
-    expanded: String(Boolean(message.transcriptOpen)),
-  };
-}
-
-function formatVoiceClock(totalSeconds, padded = false) {
-  const total = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-  const minutes = Math.floor(total / 60);
-  return `${padded ? String(minutes).padStart(2, '0') : minutes}:${String(total % 60).padStart(2, '0')}`;
-}
-
-function formatVoiceLength(seconds = 0, { padded = false } = {}) {
-  const value = Number(seconds) || 0;
-  if (value <= 0) return padded ? '00:00' : '0:00';
-  return formatVoiceClock(Math.max(1, Math.round(value)), padded);
-}
-
-function formatVoiceElapsed(seconds = 0, { padded = false } = {}) {
-  return formatVoiceClock(Math.max(0, Number(seconds) || 0), padded);
-}
-
-function isVoicePreviewWrap(wrap) {
-  return Boolean(wrap?.classList?.contains('voice-message--preview'));
-}
-
-function voiceWaveformLayersMarkup(message) {
-  const bars = waveformBarsMarkup(message.waveform, 'voice-bar');
-  return `<div class="voice-wave-bg" aria-hidden="true">${bars}</div><div class="voice-wave-fg" aria-hidden="true">${bars}</div><span class="voice-playhead" aria-hidden="true" hidden></span>`;
-}
-
-function voiceMessageMarkup(message) {
-  const id = message.id;
-  const speed = Number(message.speed) || 1;
-  const duration = Number(message.duration) || 0;
-  const transcriptId = `voice-transcript-${id}`;
-  const control = message.transcript ? transcriptControlCopy(message) : null;
-  let transcriptButton = '';
-  if (control) {
-    transcriptButton = `<button type="button" class="button button-round button-small voice-transcript-toggle${control.disabled ? ' disabled' : ''}" data-voice-action="transcript" data-msg-id="${escapeAttr(id)}" aria-label="${escapeAttr(control.aria)}" aria-controls="${escapeAttr(transcriptId)}"${control.expanded !== null ? ` aria-expanded="${control.expanded}"` : ''}${control.disabled ? ' disabled' : ''}>${control.label}</button>`;
-  }
-  const transcript =
-    message.transcript
-      ? `<div class="voice-transcript" id="${escapeAttr(transcriptId)}"${message.transcribed && message.transcriptOpen ? '' : ' hidden'}>${formatText(message.transcript)}</div>`
-      : '';
-  const groupLabel = message.type === 'sent' ? 'Sent voice message' : 'Received voice message';
-  return `<div class="voice-message" data-voice-msg="${escapeAttr(id)}" role="group" aria-label="${groupLabel}">
-    <div class="voice-player">
-      <button type="button" class="button button-round button-fill voice-button voice-play" data-voice-action="play" data-msg-id="${escapeAttr(id)}" aria-label="Play voice message" title="Play">${icon('play_fill')}</button>
-      <div class="voice-waveform" data-voice-waveform style="--voice-progress: 0%">
-        ${voiceWaveformLayersMarkup(message)}
-        <input type="range" class="voice-seek" min="0" max="${duration || 1}" step="0.01" value="0" aria-label="Voice message playback position" aria-valuetext="${formatVoiceElapsed(0, { padded: true })} of ${formatVoiceLength(duration, { padded: true })}" />
-      </div>
-      <div class="voice-time-slot">
-        <button type="button" class="button button-round button-fill voice-speed-pill" data-voice-action="speed" data-msg-id="${escapeAttr(id)}" aria-label="Playback speed ${speed}×. Open speed menu." aria-haspopup="menu" aria-expanded="false">${speed}×</button>
-        <span class="voice-total" data-voice-total aria-hidden="true">${formatVoiceLength(duration, { padded: true })}</span>
-        <span class="voice-elapsed" data-voice-elapsed aria-hidden="true">00:00</span>
-      </div>
-    </div>
-    ${transcriptButton}
-    ${transcript}
-    <audio class="voice-audio" preload="metadata" src="${escapeAttr(message.audioUrl)}" aria-hidden="true"></audio>
-  </div>`;
-}
-
-function previewVoiceMarkup(message, { disabled = false } = {}) {
-  const duration = Number(message.duration) || 0;
-  const disabledAttr = disabled ? ' disabled' : '';
-  const disabledClass = disabled ? ' disabled' : '';
-  return `<div class="voice-message voice-message--preview" data-voice-msg="preview" role="group" aria-label="Recording preview">
-    <div class="voice-player">
-      <button type="button" class="button button-round button-fill voice-button voice-play${disabledClass}" data-voice-action="play" data-msg-id="preview" aria-label="Play voice message" title="Play"${disabledAttr}>${icon('play_fill')}</button>
-      <div class="voice-waveform" data-voice-waveform style="--voice-progress: 0%">
-        ${voiceWaveformLayersMarkup(message)}
-        <input type="range" class="voice-seek" min="0" max="${duration || 1}" step="0.01" value="0" aria-label="Voice message playback position" aria-valuetext="0:00 of ${formatVoiceLength(duration)}"${disabledAttr} />
-      </div>
-      <div class="voice-time-slot">
-        <button type="button" class="button button-round button-fill voice-resume${disabledClass}" data-preview-action="resume" data-voice-resume aria-label="Continue recording, ${formatVoiceLength(duration)}"${disabledAttr}>
-          ${icon('plus')}
-          <span data-voice-total>${formatVoiceLength(duration)}</span>
-        </button>
-        <span class="voice-elapsed" data-voice-elapsed aria-hidden="true">0:00</span>
-      </div>
-    </div>
-    <button type="button" class="button button-round button-fill voice-button voice-send${disabledClass}" data-preview-action="send-voice" aria-label="Send voice message" title="Send voice"${disabledAttr}>${icon('arrow_up')}</button>
-    <audio class="voice-audio" preload="metadata" src="${escapeAttr(message.audioUrl)}" aria-hidden="true"></audio>
-  </div>`;
-}
 function isTextCluster(message, nextMessage) {
   return Boolean(
     message &&
@@ -336,7 +201,7 @@ function toF7Message(message) {
   const result = {
     type: message.type,
     kind: message.kind,
-    cssClass: '',
+    cssClass: message.referencePrevious ? 'reference-previous' : '',
     attrs: { 'data-id': message.id },
   };
   if (message.kind === 'text') {
@@ -348,7 +213,15 @@ function toF7Message(message) {
     result.text = `<video controls playsinline preload="metadata" src="${escapeAttr(message.videoUrl)}"></video>`;
   } else if (message.kind === 'voice') {
     result.cssClass = 'message-voice';
-    result.text = voiceMessageMarkup(message);
+    result.text = `<div class="voice-player-slot" data-voice-slot="${escapeAttr(message.id)}"></div>`;
+    const footer = [];
+    if (message.delivery) footer.push(`<span>${escapeHtml(message.delivery)}</span>`);
+    if (message.keepable) {
+      footer.push(
+        `<a href="#" class="link voice-keep" data-keep-voice="${escapeAttr(message.id)}">Keep</a>`,
+      );
+    }
+    if (footer.length) result.footer = footer.join(' ');
   }
   return result;
 }
@@ -377,11 +250,12 @@ function createMessagesInstance() {
 }
 
 function renderMessages() {
+  destroyVoicePlayers();
   f7Messages.messages = state.messages.map(toF7Message);
   f7Messages.$el.html('');
   f7Messages.renderMessages();
   f7Messages.layout();
-  applyVoiceSpeeds();
+  enhanceVoicePlayers();
   window.requestAnimationFrame(() => {
     f7Messages.scroll(0);
     window.setTimeout(() => f7Messages.scroll(0), 60);
@@ -391,7 +265,7 @@ function renderMessages() {
 function addMessage(message) {
   state.messages.push(message);
   f7Messages.addMessage(toF7Message(message));
-  applyVoiceSpeeds();
+  enhanceVoicePlayers();
   if (message.type === 'sent') {
     window.requestAnimationFrame(() => f7Messages.scroll(240));
   }
@@ -453,437 +327,22 @@ function scheduleReply(triggerKind) {
 }
 
 /* --------------------------------------------------------------------------
-   Voice playback — the audio element stays headless; this layer supplies the
-   iMessage-style play button, scrubbable waveform, duration and transcript.
+   Composer — F7 Messagebar + VoiceComposer. The component owns the record
+   gesture, simulated capture lifecycle and preview; this file owns message
+   rendering, attachments and the collapsed "+" menu.
    -------------------------------------------------------------------------- */
 
-function voiceMessageContext(element) {
-  const wrap = element?.closest?.('.voice-message') || null;
-  const message = wrap ? getVoiceMessageById(wrap.dataset.voiceMsg) : null;
-  return wrap && message ? { wrap, message, audio: $('.voice-audio', wrap) } : null;
-}
-
-function voiceDuration(wrap, audio, message) {
-  const mediaDuration = Number(audio?.duration);
-  if (Number.isFinite(mediaDuration) && mediaDuration > 0) return mediaDuration;
-  return Math.max(0, Number(message?.duration) || 0);
-}
-
-function updateVoicePlayButton(wrap, playing) {
-  const button = $('[data-voice-action="play"]', wrap);
-  if (!button) return;
-  const label = playing ? 'Pause voice message' : 'Play voice message';
-  button.innerHTML = icon(playing ? 'pause_fill' : 'play_fill');
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  wrap.classList.toggle('is-playing', playing);
-  if (!playing) closeSpeedPopover();
-  updateVoiceProgressUI(wrap, $('.voice-audio', wrap));
-}
-
-function updateVoiceProgressUI(wrap, audio = $('.voice-audio', wrap)) {
-  if (!wrap || !audio) return;
-  const message = getVoiceMessageById(wrap.dataset.voiceMsg);
-  const duration = voiceDuration(wrap, audio, message);
-  const current = Math.max(0, Math.min(duration, Number(audio.currentTime) || 0));
-  const preview = isVoicePreviewWrap(wrap);
-  const padded = !preview;
-  const range = $('.voice-seek', wrap);
-  const waveform = $('[data-voice-waveform]', wrap);
-  if (range) {
-    range.max = String(Math.max(duration, 0.01));
-    range.value = String(current);
-    range.setAttribute(
-      'aria-valuetext',
-      `${formatVoiceElapsed(current, { padded })} of ${formatVoiceLength(duration, { padded })}`,
-    );
-  }
-  if (waveform) {
-    waveform.style.setProperty(
-      '--voice-progress',
-      `${duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0}%`,
-    );
-  }
-  const playhead = $('.voice-playhead', wrap);
-  if (playhead) playhead.hidden = current <= 0.01;
-  $$('[data-voice-elapsed]', wrap).forEach((label) => {
-    label.textContent = formatVoiceElapsed(current, { padded });
-  });
-}
-
-function updateVoiceDurationUI(wrap, audio = $('.voice-audio', wrap)) {
-  if (!wrap || !audio) return;
-  const message = getVoiceMessageById(wrap.dataset.voiceMsg);
-  if (message) audio.playbackRate = Number(message.speed) || 1;
-  const duration = voiceDuration(wrap, audio, message);
-  const padded = !isVoicePreviewWrap(wrap);
-  $$('[data-voice-total]', wrap).forEach((label) => {
-    label.textContent = formatVoiceLength(duration, { padded });
-  });
-  const resume = $('[data-voice-resume]', wrap);
-  if (resume) resume.setAttribute('aria-label', `Continue recording, ${formatVoiceLength(duration)}`);
-  updateVoiceProgressUI(wrap, audio);
-}
-
-function applyVoiceSpeeds() {
-  $$('.voice-message').forEach((wrap) => {
-    const message = getVoiceMessageById(wrap.dataset.voiceMsg);
-    if (!message) return;
-    const speed = Number(message.speed) || 1;
-    const audio = $('.voice-audio', wrap);
-    if (audio) audio.playbackRate = speed;
-    const speedButton = $('.voice-speed-pill', wrap);
-    if (speedButton) {
-      speedButton.textContent = `${speed}×`;
-      speedButton.setAttribute('aria-label', `Playback speed ${speed}×. Open speed menu.`);
-    }
-    updateVoiceProgressUI(wrap, audio);
-  });
-}
-function syncTranscriptUI(id) {
-  const message = getVoiceMessageById(id);
-  const wrap = $(`.voice-message[data-voice-msg="${cssEscape(id)}"]`);
-  if (!message || !wrap) return;
-  const button = $('[data-voice-action="transcript"]', wrap);
-  const transcript = $('.voice-transcript', wrap);
-  const control = transcriptControlCopy(message);
-  if (button && control) {
-    button.textContent = control.label;
-    button.setAttribute('aria-label', control.aria);
-    button.disabled = control.disabled;
-    button.classList.toggle('disabled', control.disabled);
-    if (control.expanded === null) button.removeAttribute('aria-expanded');
-    else button.setAttribute('aria-expanded', control.expanded);
-  }
-  if (transcript) transcript.hidden = !(message.transcribed && message.transcriptOpen);
-  const body = dom.chatBody;
-  const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-  try {
-    f7Messages.layout();
-  } catch {
-    // The list may be between renders while an async transcript arrives.
-  }
-  if (nearBottom) {
-    window.requestAnimationFrame(() => f7Messages.scroll(160));
-  }
-}
-
-function handleVoicePlay(button) {
-  const context = voiceMessageContext(button);
-  if (!context?.audio) return;
-  const { audio, wrap } = context;
-  if (audio.paused) {
-    if (audio.ended) {
-      try {
-        audio.currentTime = 0;
-      } catch {
-        // Seek to the start may be deferred until metadata is ready.
-      }
-    }
-    const attempt = audio.play();
-    if (attempt?.catch) {
-      attempt.catch(() => {
-        updateVoicePlayButton(wrap, false);
-        announce('Voice message could not play.');
-      });
-    }
-  } else {
-    audio.pause();
-  }
-}
-
-function closeSpeedPopover() {
-  if (!activeSpeedPopover) return;
-  const popover = activeSpeedPopover;
-  activeSpeedPopover = null;
-  try {
-    popover.close();
-  } catch {
-    // The popover may already be closing.
-  }
-}
-
-function speedMenuMarkup(message) {
-  const current = Number(message.speed) || 1;
-  const options = SPEEDS.map((speed) => {
-    const selected = Math.abs(current - speed) < 0.001;
-    return `<button type="button" class="button voice-speed-option" role="menuitemradio" aria-checked="${selected}" data-voice-action="set-speed" data-msg-id="${escapeAttr(message.id)}" data-speed="${speed}">
-      <span class="voice-speed-check" aria-hidden="true">${selected ? icon('checkmark') : ''}</span>
-      <span>${speed}×</span>
-    </button>`;
-  }).join('');
-  return `<div class="popover voice-speed-popover">
-    <div class="popover-inner">
-      <div class="voice-speed-menu" role="menu" aria-label="Playback speed">${options}</div>
-    </div>
-  </div>`;
-}
-
-function openSpeedPopover(button) {
-  const message = getVoiceMessageById(button.dataset.msgId);
-  if (!message) return;
-  closeSpeedPopover();
-  button.setAttribute('aria-expanded', 'true');
-  let popover;
-  popover = app.popover.create({
-    content: speedMenuMarkup(message),
-    targetEl: button,
-    backdrop: false,
-    closeByOutsideClick: true,
-    closeOnEscape: true,
-    animate: true,
-    on: {
-      popoverClosed() {
-        const focusInside = Boolean(popover.el?.contains(document.activeElement));
-        button.setAttribute('aria-expanded', 'false');
-        if (activeSpeedPopover === popover) activeSpeedPopover = null;
-        try {
-          popover.destroy();
-        } catch {
-          // Already gone.
-        }
-        if (focusInside && button.getClientRects().length) {
-          window.requestAnimationFrame(() => button.focus({ preventScroll: true }));
-        }
-      },
-    },
-  });
-  activeSpeedPopover = popover;
-  popover.open();
-  window.requestAnimationFrame(() => {
-    if (activeSpeedPopover !== popover) return;
-    $('.voice-speed-option[aria-checked="true"]', popover.el)?.focus({ preventScroll: true });
-  });
-}
-
-function setVoiceSpeed(button) {
-  const message = getVoiceMessageById(button.dataset.msgId);
-  const speed = Number(button.dataset.speed);
-  if (!message || !SPEEDS.includes(speed)) return;
-  message.speed = speed;
-  const wrap = $(`.voice-message[data-voice-msg="${cssEscape(message.id)}"]`);
-  const audio = wrap ? $('.voice-audio', wrap) : null;
-  if (audio) audio.playbackRate = speed;
-  const speedButton = wrap ? $('.voice-speed-pill', wrap) : null;
-  if (speedButton) {
-    speedButton.textContent = `${speed}×`;
-    speedButton.setAttribute('aria-label', `Playback speed ${speed}×. Open speed menu.`);
-  }
-  closeSpeedPopover();
-  window.requestAnimationFrame(() => speedButton?.focus({ preventScroll: true }));
-  announce(`Playback speed set to ${speed}×.`);
-}
-
-function handleVoiceSpeed(button) {
-  openSpeedPopover(button);
-}
-
-function handleTranscript(button) {
-  const message = getVoiceMessageById(button.dataset.msgId);
-  if (!message || !message.transcript || message.transcribing) return;
-  if (!message.transcribed) {
-    message.transcribing = true;
-    syncTranscriptUI(message.id);
-    const timer = window.setTimeout(() => {
-      attachmentTimers.delete(timer);
-      message.transcribing = false;
-      message.transcribed = true;
-      message.transcriptOpen = true;
-      syncTranscriptUI(message.id);
-      announce('Transcript ready.');
-    }, 600);
-    attachmentTimers.set(timer, timer);
-    return;
-  }
-  message.transcriptOpen = !message.transcriptOpen;
-  syncTranscriptUI(message.id);
-  announce(message.transcriptOpen ? 'Transcript shown.' : 'Transcript hidden.');
-}
-
-function handleVoiceSeek(input) {
-  const context = voiceMessageContext(input);
-  if (!context?.audio) return;
-  const { audio, wrap, message } = context;
-  const duration = voiceDuration(wrap, audio, message);
-  if (!duration) return;
-  const nextTime = Math.max(0, Math.min(duration, Number(input.value) || 0));
-  try {
-    audio.currentTime = nextTime;
-  } catch {
-    // The browser may reject seeking until metadata has loaded.
-  }
-  updateVoiceProgressUI(wrap, audio);
-}
-
-function handleVoiceAction(action, button) {
-  if (action === 'play') handleVoicePlay(button);
-  else if (action === 'speed') handleVoiceSpeed(button);
-  else if (action === 'set-speed') setVoiceSpeed(button);
-  else if (action === 'transcript') handleTranscript(button);
-}
-
-function onVoiceAudioEvent(event) {
-  const audio = event.target;
-  if (!(audio instanceof HTMLAudioElement) || !audio.classList.contains('voice-audio')) return;
-  const wrap = audio.closest('.voice-message');
-  if (!wrap) return;
-  if (event.type === 'play') updateVoicePlayButton(wrap, true);
-  else if (event.type === 'pause') updateVoicePlayButton(wrap, false);
-  else if (event.type === 'timeupdate' || event.type === 'seeking' || event.type === 'seeked') {
-    updateVoiceProgressUI(wrap, audio);
-  } else if (event.type === 'loadedmetadata' || event.type === 'durationchange') {
-    updateVoiceDurationUI(wrap, audio);
-  } else if (event.type === 'ended') {
-    updateVoicePlayButton(wrap, false);
-    try {
-      audio.currentTime = 0;
-    } catch {
-      // Ignore reset errors; playback has already completed.
-    }
-    updateVoiceProgressUI(wrap, audio);
-  }
-}
-
-/* --------------------------------------------------------------------------
-   Composer — F7 Messagebar handles the input, resizing and attachments.
-   More, photo, camera, emoji and location are collapsed behind the + button.
-   -------------------------------------------------------------------------- */
-
-function composerHasContent() {
-  return Boolean(dom.composerInput.value.trim().length || messagebar?.attachments.length);
-}
-
-function updateComposerAction() {
-  if (!messagebar) return;
-  const mode = state.voice.mode;
-  const capturing = mode === 'recording' || mode === 'stopping';
-  const previewing = mode === 'preview' || mode === 'sending';
-  const hasContent = mode === 'idle' && composerHasContent();
-  const button = dom.composerAction;
-
-  button.classList.remove('button-fill', 'voice-button--stop', 'disabled');
-  button.disabled = false;
-  button.removeAttribute('aria-haspopup');
-  button.removeAttribute('aria-expanded');
-  button.removeAttribute('aria-controls');
-  button.removeAttribute('aria-busy');
-
-  if (capturing) {
-    dom.composerActionIcon.textContent = 'stop_fill';
-    button.classList.add('button-fill', 'voice-button--stop');
-    const label = mode === 'stopping' ? 'Finishing recording' : 'Stop recording and preview';
-    button.setAttribute('aria-label', label);
-    button.title = label;
-    button.removeAttribute('aria-describedby');
-    if (mode === 'stopping') {
-      button.classList.add('disabled');
-      button.disabled = true;
-    }
-    return;
-  }
-
-  if (previewing) {
-    dom.composerActionIcon.textContent = 'text_alignleft';
-    button.setAttribute('aria-label', 'Edit transcript');
-    button.setAttribute('aria-haspopup', 'dialog');
-    button.title = 'Transcript';
-    button.removeAttribute('aria-describedby');
-    if (activeTranscriptPopover) {
-      button.setAttribute('aria-expanded', 'true');
-      button.setAttribute('aria-controls', 'voiceTranscriptPopover');
-    }
-    if (mode === 'sending') {
-      button.classList.add('disabled');
-      button.disabled = true;
-    }
-    return;
-  }
-
-  dom.composerActionIcon.textContent = hasContent ? 'arrow_up' : 'waveform';
-  button.classList.toggle('button-fill', hasContent);
-  const label = mode === 'connecting' ? 'Waiting for microphone access' : hasContent ? 'Send message' : 'Record a voice message';
-  button.setAttribute('aria-label', label);
-  if (mode === 'connecting') {
-    button.title = 'Waiting for microphone access';
-    button.setAttribute('aria-describedby', 'composerHint');
-    button.setAttribute('aria-busy', 'true');
-  } else if (hasContent) {
-    button.title = 'Send message';
-    button.removeAttribute('aria-describedby');
-  } else {
-    button.title = 'Hold to record, or tap to start and stop';
-    button.setAttribute('aria-describedby', 'composerHint');
-  }
-}
-
-function addAttachmentObject({ kind, url, name, thumb }) {
-  if (!messagebar) return false;
-  if (messagebar.attachments.length >= MAX_ATTACHMENTS) {
-    toast(`You can attach up to ${MAX_ATTACHMENTS} items at once.`);
-    return false;
-  }
-  const key = thumb || url;
-  messagebar.attachments.push(key);
-  attachmentsMeta.set(key, { kind, url, name });
-  messagebar.attachmentsShow();
-  messagebar.renderAttachments();
-  updateComposerAction();
-  return true;
-}
-
-function clearRemovedAttachment(key) {
-  const meta = attachmentsMeta.get(key);
-  if (!meta) return;
-  attachmentsMeta.delete(key);
-  if (meta.kind !== 'video') {
-    try {
-      URL.revokeObjectURL(meta.url);
-    } catch {
-      // The URL may already be released.
-    }
-  }
-}
-
-function onAttachmentDelete(bar, attachmentEl, index) {
-  const removed = messagebar.attachments[index];
-  if (!removed) return;
-  messagebar.attachments.splice(index, 1);
-  clearRemovedAttachment(removed);
-  messagebar.renderAttachments();
-  if (!messagebar.attachments.length) messagebar.attachmentsHide();
-  updateComposerAction();
-}
-
-function onImagePicked() {
-  const files = Array.from(dom.imageInput.files || []);
-  let added = 0;
-  for (const file of files) {
-    if (!file.type.startsWith('image/')) continue;
-    if (messagebar.attachments.length >= MAX_ATTACHMENTS) {
-      toast(`You can attach up to ${MAX_ATTACHMENTS} items at once.`);
-      break;
-    }
-    const url = URL.createObjectURL(file);
-    addAttachmentObject({ kind: 'image', url, name: file.name || 'Photo', thumb: url });
-    added += 1;
-  }
-  dom.imageInput.value = '';
-  if (added) {
-    announce(`${added} photo${added === 1 ? '' : 's'} ready to send.`);
-    focusedOnComposer();
-  }
-}
-
-function sendCurrentTextAndAttachments() {
-  if (state.voice.mode !== 'idle' || !messagebar) return;
-  const text = dom.composerInput.value.trim();
-  const attachments = messagebar.attachments.slice();
+function sendCurrentTextAndAttachments(payload = null) {
+  if (!voiceComposer || voiceComposer.mode !== 'idle') return;
+  const bar = voiceComposer.messagebar;
+  const text = String(payload?.text ?? dom.composerInput.value).trim();
+  const attachments = payload?.attachments ? payload.attachments.slice() : bar.attachments.slice();
   if (!text && !attachments.length) return;
 
-  messagebar.attachments = [];
-  messagebar.attachmentsHide();
-  messagebar.clear();
-  updateComposerAction();
+  bar.attachments = [];
+  bar.attachmentsHide();
+  bar.clear();
+  voiceComposer.refreshAction();
 
   let lastKind = 'text';
   for (const key of attachments) {
@@ -907,86 +366,65 @@ function sendCurrentTextAndAttachments() {
   announce('Message sent.');
 }
 
-function handleActionClick() {
-  if (state.voice.mode === 'recording') {
-    stopVoiceRecording();
-    return;
+function addAttachmentObject({ kind, url, name, thumb }) {
+  const bar = voiceComposer?.messagebar;
+  if (!bar) return false;
+  if (bar.attachments.length >= MAX_ATTACHMENTS) {
+    toast(`You can attach up to ${MAX_ATTACHMENTS} items at once.`);
+    return false;
   }
-  if (state.voice.mode === 'preview') {
-    if (activeTranscriptPopover) closeVoiceTranscriptPopover();
-    else openVoiceTranscriptPopover();
-    return;
-  }
-  if (state.voice.mode !== 'idle') return;
-  if (dom.composerInput.value.trim().length || messagebar.attachments.length) sendCurrentTextAndAttachments();
-  else startVoiceRecording();
+  const key = thumb || url;
+  bar.attachments.push(key);
+  attachmentsMeta.set(key, { kind, url, name });
+  bar.attachmentsShow();
+  bar.renderAttachments();
+  voiceComposer.refreshAction();
+  return true;
 }
 
-/* The composer action is an F7 Button. A quick tap keeps using its native
-   click for hands-free recording. Holding the same button starts recording
-   immediately, and releasing finishes the capture, as in iOS Messages. */
-function suppressNextVoiceClick() {
-  suppressVoiceClick = true;
-  window.clearTimeout(suppressVoiceClickTimer);
-  suppressVoiceClickTimer = window.setTimeout(() => {
-    suppressVoiceClick = false;
-  }, VOICE_CLICK_SUPPRESSION_MS);
-}
-
-function releaseComposerHold(hold) {
-  if (!hold) return;
-  window.clearTimeout(hold.timer);
-  hold.timer = 0;
-  if (hold.onPointerEnd) {
-    window.removeEventListener('pointerup', hold.onPointerEnd, true);
-    window.removeEventListener('pointercancel', hold.onPointerEnd, true);
-  }
-  if (composerHold === hold) composerHold = null;
-}
-
-function finishComposerHold(hold, event) {
-  if (composerHold !== hold) return;
-  if (event.pointerId !== hold.pointerId) return;
-  releaseComposerHold(hold);
-  if (!hold.started) return;
-  suppressNextVoiceClick();
-  const voice = hold.voice;
-  if (!voice || state.voice !== voice) return;
-  if (event.type === 'pointercancel') {
-    cancelVoiceCapture(voice);
-    return;
-  }
-  if (voice.mode === 'connecting') {
-    cancelVoiceCapture(voice);
-  } else if (voice.mode === 'recording') {
-    stopVoiceRecording();
+function clearRemovedAttachment(key) {
+  const meta = attachmentsMeta.get(key);
+  if (!meta) return;
+  attachmentsMeta.delete(key);
+  if (meta.kind !== 'video') {
+    try {
+      URL.revokeObjectURL(meta.url);
+    } catch {
+      // The URL may already be released.
+    }
   }
 }
 
-function onComposerActionPointerDown(event) {
-  if (!event.isPrimary) return;
-  if (event.pointerType === 'mouse' && event.button !== 0) return;
-  if (state.voice.mode !== 'idle' || composerHasContent() || composerHold) return;
-  suppressVoiceClick = false;
-  window.clearTimeout(suppressVoiceClickTimer);
-  const hold = {
-    pointerId: event.pointerId,
-    started: false,
-    timer: 0,
-    voice: null,
-    onPointerEnd: null,
-  };
-  hold.onPointerEnd = (endEvent) => finishComposerHold(hold, endEvent);
-  composerHold = hold;
-  window.addEventListener('pointerup', hold.onPointerEnd, true);
-  window.addEventListener('pointercancel', hold.onPointerEnd, true);
-  hold.timer = window.setTimeout(() => {
-    hold.timer = 0;
-    if (composerHold !== hold || state.voice.mode !== 'idle' || composerHasContent()) return;
-    hold.started = true;
-    startVoiceRecording();
-    if (state.voice.mode !== 'idle') hold.voice = state.voice;
-  }, HOLD_TO_RECORD_MS);
+function onAttachmentDelete(bar, attachmentEl, index) {
+  const removed = bar.attachments[index];
+  if (!removed) return;
+  bar.attachments.splice(index, 1);
+  clearRemovedAttachment(removed);
+  bar.renderAttachments();
+  if (!bar.attachments.length) bar.attachmentsHide();
+  voiceComposer?.refreshAction();
+}
+
+function onImagePicked() {
+  const bar = voiceComposer?.messagebar;
+  if (!bar) return;
+  const files = Array.from(dom.imageInput.files || []);
+  let added = 0;
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    if (bar.attachments.length >= MAX_ATTACHMENTS) {
+      toast(`You can attach up to ${MAX_ATTACHMENTS} items at once.`);
+      break;
+    }
+    const url = URL.createObjectURL(file);
+    addAttachmentObject({ kind: 'image', url, name: file.name || 'Photo', thumb: url });
+    added += 1;
+  }
+  dom.imageInput.value = '';
+  if (added) {
+    announce(`${added} photo${added === 1 ? '' : 's'} ready to send.`);
+    focusedOnComposer();
+  }
 }
 
 function runAfterActions(callback) {
@@ -994,7 +432,6 @@ function runAfterActions(callback) {
 }
 
 function openLocationActions() {
-  let actions;
   const placeButtons = LOCATIONS.map((location) => ({
     text: location.name,
     onClick: () => sendLocationText(location),
@@ -1009,8 +446,7 @@ function openLocationActions() {
     params.convertToPopover = true;
     params.targetEl = dom.moreBtn;
   }
-  actions = app.actions.create(params);
-
+  const actions = app.actions.create(params);
   actions.open();
 }
 
@@ -1027,20 +463,39 @@ function sendLocationText(location) {
 }
 
 function openMoreActions() {
-  if (state.voice.mode !== 'idle') return;
+  if (!voiceComposer || voiceComposer.mode !== 'idle') return;
   if (activeEmojiPopover) activeEmojiPopover.close();
-  closeSpeedPopover();
   let actions;
   const params = {
     grid: true,
     closeOnEscape: true,
     buttons: [
       [
-        { text: 'Photo Library', icon: icon('photo_fill'), onClick: () => runAfterActions(() => dom.imageInput.click()) },
-        { text: 'Camera', icon: icon('camera_fill'), onClick: () => runAfterActions(openCamera) },
-        { text: 'Emoji', icon: icon('smiley_fill'), onClick: () => runAfterActions(openEmojiPicker) },
-        { text: 'Audio', icon: icon('waveform'), onClick: () => runAfterActions(() => startVoiceRecording()) },
-        { text: 'Location', icon: icon('location_fill'), onClick: () => runAfterActions(openLocationActions) },
+        {
+          text: 'Photo Library',
+          icon: icon('photo_fill'),
+          onClick: () => runAfterActions(() => dom.imageInput.click()),
+        },
+        {
+          text: 'Camera',
+          icon: icon('camera_fill'),
+          onClick: () => runAfterActions(openCamera),
+        },
+        {
+          text: 'Emoji',
+          icon: icon('smiley_fill'),
+          onClick: () => runAfterActions(openEmojiPicker),
+        },
+        {
+          text: 'Audio',
+          icon: icon('waveform'),
+          onClick: () => runAfterActions(() => voiceComposer.startRecording('handsfree')),
+        },
+        {
+          text: 'Location',
+          icon: icon('location_fill'),
+          onClick: () => runAfterActions(openLocationActions),
+        },
       ],
     ],
   };
@@ -1051,7 +506,6 @@ function openMoreActions() {
     params.targetEl = dom.moreBtn;
   }
   actions = app.actions.create(params);
-
   actions.open();
 }
 
@@ -1070,7 +524,7 @@ function emojiPopoverMarkup() {
 }
 
 function openEmojiPicker() {
-  if (state.voice.mode !== 'idle') return;
+  if (!voiceComposer || voiceComposer.mode !== 'idle') return;
   const input = dom.composerInput;
   emojiCaret =
     document.activeElement === input
@@ -1101,6 +555,7 @@ function openEmojiPicker() {
 }
 
 function insertEmoji(emoji) {
+  if (!voiceComposer || voiceComposer.mode !== 'idle') return;
   const input = dom.composerInput;
   const start = emojiCaret ? emojiCaret.start : input.value.length;
   const end = emojiCaret ? emojiCaret.end : input.value.length;
@@ -1109,841 +564,7 @@ function insertEmoji(emoji) {
   emojiCaret = { start: caret, end: caret };
   input.focus({ preventScroll: true });
   input.setSelectionRange(caret, caret);
-  updateComposerAction();
-}
-
-/* --------------------------------------------------------------------------
-   Voice recording — browser MediaRecorder + SpeechRecognition.
-   Custom UI is limited to the states F7 does not provide.
-   -------------------------------------------------------------------------- */
-
-function pickAudioMimeType() {
-  if (!window.MediaRecorder?.isTypeSupported) return '';
-  return (
-    ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((type) =>
-      window.MediaRecorder.isTypeSupported(type),
-    ) || ''
-  );
-}
-
-function micErrorCopy(error) {
-  const name = error?.name || '';
-  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
-    return {
-      title: 'Microphone access is blocked',
-      body: 'Allow microphone access in your browser’s site settings, then try again. Typing and attachments still work.',
-    };
-  }
-  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return { title: 'No microphone found', body: 'Connect a microphone and try again. Typing and attachments still work.' };
-  }
-  if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return { title: 'Microphone is busy', body: 'Another app is using your microphone. Close it and try again.' };
-  }
-  return { title: 'Microphone unavailable', body: 'We couldn’t start recording. Check your browser and device settings, then try again.' };
-}
-
-function sampleVoiceLevel(voice) {
-  if (state.voice !== voice || voice.mode !== 'recording' || !voice.analyser) return;
-  const analyser = voice.analyser;
-  const data = voice.levelData;
-  let sum = 0;
-  if (voice.levelUseFloat) {
-    analyser.getFloatTimeDomainData(data);
-    for (let index = 0; index < data.length; index += 1) sum += data[index] * data[index];
-  } else {
-    analyser.getByteTimeDomainData(data);
-    for (let index = 0; index < data.length; index += 1) {
-      const value = (data[index] - 128) / 128;
-      sum += value * value;
-    }
-  }
-  const sampled = Math.sqrt(sum / data.length);
-  const previous = voice.levels[voice.levels.length - 1] || 0;
-  // A short peak-hold release keeps the live waveform legible between syllables.
-  voice.levels.push(Math.max(sampled, previous * 0.84));
-  updateRecordingWaveform(voice);
-}
-
-function startAudioMeter(voice) {
-  if (state.voice !== voice || !AudioContextApi || !voice.stream) return;
-  try {
-    if (!voice.audioContext) {
-      const context = new AudioContextApi();
-      const source = context.createMediaStreamSource(voice.stream);
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.35;
-      source.connect(analyser);
-      voice.audioContext = context;
-      voice.mediaSource = source;
-      voice.analyser = analyser;
-      voice.levelUseFloat = typeof analyser.getFloatTimeDomainData === 'function';
-      voice.levelData = voice.levelUseFloat
-        ? new Float32Array(analyser.fftSize)
-        : new Uint8Array(analyser.fftSize);
-    }
-    const resumed = voice.audioContext.resume?.();
-    if (resumed?.catch) resumed.catch(() => {});
-    if (!voice.levelTimer) {
-      voice.levelTimer = window.setInterval(() => sampleVoiceLevel(voice), 80);
-    }
-  } catch {
-    voice.analyser = null;
-    voice.levelData = null;
-    voice.levels = [];
-  }
-}
-
-function stopAudioMeter(voice, close = false) {
-  window.clearInterval(voice.levelTimer);
-  voice.levelTimer = 0;
-  if (!close) return;
-  try {
-    voice.mediaSource?.disconnect();
-    voice.analyser?.disconnect();
-    voice.audioContext?.close();
-  } catch {
-    // The context may already be closed by the browser.
-  }
-  voice.mediaSource = null;
-  voice.analyser = null;
-  voice.levelData = null;
-  voice.audioContext = null;
-}
-
-function releaseCaptureMedia(voice) {
-  window.clearInterval(voice.timer);
-  voice.timer = 0;
-  stopAudioMeter(voice, true);
-  if (voice.stream) {
-    voice.stream.getTracks().forEach((track) => {
-      try {
-        track.stop();
-      } catch {
-        // Already stopped.
-      }
-    });
-    voice.stream = null;
-  }
-}
-
-function detachSpeechRecognition(voice) {
-  const recognition = voice.recognition;
-  voice.recognition = null;
-  voice.speechActive = false;
-  if (!recognition) return;
-  try {
-    recognition.onresult = null;
-    recognition.onerror = null;
-    recognition.onend = null;
-    recognition.abort();
-  } catch {
-    // Recognition may already have ended.
-  }
-}
-
-function abandonVoice({ revokePreview = true } = {}) {
-  const voice = state.voice;
-  voice.discard = true;
-  closeVoiceTranscriptPopover(false);
-  window.clearTimeout(voice.sendTimer);
-  window.clearInterval(voice.timer);
-  voice.timer = 0;
-  const recorder = voice.recorder;
-  if (recorder) {
-    recorder.ondataavailable = null;
-    recorder.onstop = null;
-    recorder.onerror = null;
-    if (recorder.state !== 'inactive') {
-      const stopped = new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          recorder.removeEventListener('stop', finish);
-          window.clearTimeout(timer);
-          resolve();
-        };
-        const timer = window.setTimeout(finish, 300);
-        recorder.addEventListener('stop', finish, { once: true });
-        try {
-          recorder.stop();
-        } catch {
-          finish();
-        }
-      });
-      voiceReleaseBarrier = Promise.allSettled([voiceReleaseBarrier, stopped]).then(() => {});
-    }
-  }
-  detachSpeechRecognition(voice);
-  releaseCaptureMedia(voice);
-  if (revokePreview && voice.preview?.audioUrl) URL.revokeObjectURL(voice.preview.audioUrl);
-  state.voice = createVoiceState();
-}
-
-function currentLiveTranscript(voice) {
-  return `${voice.finalTranscript || ''} ${voice.interimTranscript || ''}`.replace(/\s+/g, ' ').trim();
-}
-
-function setupSpeechRecognition(voice) {
-  voice.speechSupported = Boolean(SpeechRecognitionApi);
-  if (!SpeechRecognitionApi) return;
-  try {
-    const recognition = new SpeechRecognitionApi();
-    recognition.lang = 'en-US';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      if (state.voice !== voice) return;
-      if (voice.mode !== 'recording' && voice.mode !== 'stopping') return;
-      let interim = '';
-      let finalAdd = '';
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        const text = result[0]?.transcript || '';
-        if (result.isFinal) finalAdd += `${text} `;
-        else interim += text;
-      }
-      if (finalAdd.trim()) voice.finalTranscript = `${voice.finalTranscript || ''} ${finalAdd}`.replace(/\s+/g, ' ').trim();
-      voice.interimTranscript = interim.trim();
-    };
-    recognition.onerror = (event) => {
-      if (state.voice !== voice) return;
-      if (event.error === 'aborted') return;
-      if (event.error === 'no-speech') {
-        voice.interimTranscript = '';
-        return;
-      }
-      voice.speechUnavailable = true;
-    };
-    recognition.onend = () => {
-      if (state.voice !== voice) return;
-      voice.speechActive = false;
-      if (
-        voice.mode === 'recording' &&
-        !voice.speechStopped &&
-        !voice.speechUnavailable &&
-        voice.recognition === recognition &&
-        voice.speechRetries < 2
-      ) {
-        voice.speechRetries += 1;
-        window.setTimeout(() => {
-          if (state.voice === voice && voice.mode === 'recording' && voice.recognition === recognition) {
-            try {
-              recognition.start();
-              voice.speechActive = true;
-            } catch {
-              voice.speechUnavailable = true;
-            }
-          }
-        }, 180);
-      }
-    };
-    voice.recognition = recognition;
-    recognition.start();
-    voice.speechActive = true;
-  } catch {
-    voice.speechUnavailable = true;
-    voice.recognition = null;
-    voice.speechActive = false;
-  }
-}
-
-function updateRecordingTimer(voice) {
-  if (state.voice !== voice || voice.mode !== 'recording') return;
-  voice.elapsed = Math.min(MAX_RECORD_SECONDS, (performance.now() - voice.startedAt) / 1000);
-  const timer = $('#recordTimer');
-  if (timer) timer.textContent = formatElapsed(voice.elapsed);
-  if (voice.elapsed >= MAX_RECORD_SECONDS) stopVoiceRecording();
-}
-
-function recordWaveformMarkup(levels = []) {
-  return liveRecordingWaveform(levels)
-    .map(
-      (value) =>
-        `<span class="record-bar" style="--voice-bar-height:${Math.round(value * 100)}%"></span>`,
-    )
-    .join('');
-}
-
-function updateRecordingWaveform(voice) {
-  const container = $('#recordWaveform');
-  if (!container) return;
-  const heights = liveRecordingWaveform(voice.levels);
-  $$('.record-bar', container).forEach((bar, index) => {
-    bar.style.setProperty('--voice-bar-height', `${Math.round((heights[index] || 0.12) * 100)}%`);
-  });
-}
-
-function renderRecordPanel() {
-  const voice = state.voice;
-  const stopping = voice.mode === 'stopping';
-  dom.recordPanel.innerHTML = `<div class="voice-record voice-record--active" data-record-state="${stopping ? 'stopping' : 'recording'}" role="group" aria-label="${stopping ? 'Finishing recording' : 'Recording voice message'}">
-    <div class="voice-capsule voice-capsule--recording">
-      <div class="record-waveform" id="recordWaveform" aria-hidden="true">${recordWaveformMarkup(voice.levels)}</div>
-      <span class="record-timer" id="recordTimer" aria-hidden="true">${formatElapsed(voice.elapsed)}</span>
-    </div>
-  </div>`;
-}
-
-function autoResizeTranscript() {
-  const field = $('#transcriptEdit');
-  if (!field) return;
-  field.style.height = 'auto';
-  field.style.height = `${Math.min(132, Math.max(76, field.scrollHeight))}px`;
-  field.style.overflowY = field.scrollHeight > 132 ? 'auto' : 'hidden';
-}
-
-function renderPreviewPanel() {
-  const voice = state.voice;
-  if (!voice.preview) return;
-  const sending = voice.mode === 'sending' || voice.sending;
-  if (sending) dom.previewPanel.setAttribute('aria-busy', 'true');
-  else dom.previewPanel.removeAttribute('aria-busy');
-  dom.previewPanel.innerHTML = `<div class="voice-preview" data-preview-state="${sending ? 'sending' : 'ready'}">
-    <div class="voice-capsule voice-capsule--preview">${previewVoiceMarkup(voice.preview, { disabled: sending })}</div>
-  </div>`;
-  applyVoiceSpeeds();
-}
-
-function transcriptPopoverMarkup() {
-  const voice = state.voice;
-  const sending = voice.mode === 'sending' || voice.sending;
-  const hasText = Boolean(voice.editedTranscript.trim());
-  const sendTextDisabled = sending || !hasText;
-  const disabledAttr = sending ? ' disabled' : '';
-  return `<div class="popover voice-transcript-popover" id="voiceTranscriptPopover" role="dialog" aria-labelledby="voiceTranscriptTitle">
-    <div class="popover-inner">
-      <div class="voice-transcript-editor">
-        <label class="voice-transcript-title" id="voiceTranscriptTitle" for="transcriptEdit">Transcript</label>
-        <textarea id="transcriptEdit" class="p-field p-field-touch transcript-field" placeholder="No speech was recognized. Type it here to send it as text." aria-label="Voice note transcript"${disabledAttr}>${escapeHtml(voice.editedTranscript)}</textarea>
-        <div class="voice-transcript-actions">
-          <button type="button" class="button button-round button-fill voice-button--quiet voice-action-button" data-preview-action="close-transcript">Done</button>
-          <button type="button" class="button button-round button-fill voice-action-button preview-text-action${sendTextDisabled ? ' disabled' : ''}" data-preview-action="send-text"${sendTextDisabled ? ' disabled' : ''}>Send as text</button>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-
-function closeVoiceTranscriptPopover(animate = true) {
-  if (!activeTranscriptPopover) return;
-  const popover = activeTranscriptPopover;
-  activeTranscriptPopover = null;
-  try {
-    popover.close(animate);
-  } catch {
-    // The popover may already be closing.
-  }
-  updateComposerAction();
-}
-
-function openVoiceTranscriptPopover() {
-  const voice = state.voice;
-  if (voice.mode !== 'preview' || !voice.preview || activeTranscriptPopover) return;
-  let popover;
-  popover = app.popover.create({
-    content: transcriptPopoverMarkup(),
-    targetEl: dom.messagebarEl,
-    verticalPosition: 'top',
-    backdrop: !desktopMq.matches,
-    closeByOutsideClick: false,
-    closeByBackdropClick: false,
-    closeOnEscape: true,
-    animate: true,
-    on: {
-      popoverClosed() {
-        const focusInside = Boolean(popover.el?.contains(document.activeElement));
-        if (activeTranscriptPopover === popover) activeTranscriptPopover = null;
-        updateComposerAction();
-        try {
-          popover.destroy();
-        } catch {
-          // Already gone.
-        }
-        if (focusInside && state.voice.mode === 'preview' && dom.composerAction.getClientRects().length) {
-          window.requestAnimationFrame(() => dom.composerAction.focus({ preventScroll: true }));
-        }
-      },
-    },
-  });
-  activeTranscriptPopover = popover;
-  updateComposerAction();
-  popover.open();
-  window.requestAnimationFrame(() => {
-    if (activeTranscriptPopover !== popover) return;
-    autoResizeTranscript();
-    $('#transcriptEdit', popover.el)?.focus({ preventScroll: true });
-  });
-  announce('Transcript editor opened.');
-}
-
-function voiceErrorPopoverMarkup(title, body) {
-  return `<div class="popover voice-error-popover" role="alertdialog" aria-labelledby="voiceErrorTitle" aria-describedby="voiceErrorBody">
-    <div class="popover-inner">
-      <div class="voice-error-content">
-        <strong id="voiceErrorTitle">${escapeHtml(title)}</strong>
-        <p id="voiceErrorBody">${escapeHtml(body)}</p>
-        <div class="voice-error-actions">
-          <button type="button" class="button button-round button-fill voice-button--quiet voice-action-button" data-voice-error-action="dismiss">Not now</button>
-          <button type="button" class="button button-round button-fill voice-action-button" data-voice-error-action="retry">Try again</button>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-
-function closeVoiceErrorPopover(animate = true) {
-  if (!activeVoiceErrorPopover) return;
-  const popover = activeVoiceErrorPopover;
-  activeVoiceErrorPopover = null;
-  try {
-    popover.close(animate);
-  } catch {
-    // The popover may already be closing.
-  }
-}
-
-function showVoiceError(title, body) {
-  closeVoiceTranscriptPopover(false);
-  closeVoiceErrorPopover(false);
-  let popover;
-  popover = app.popover.create({
-    content: voiceErrorPopoverMarkup(title, body),
-    targetEl: dom.messagebarEl,
-    verticalPosition: 'top',
-    backdrop: !desktopMq.matches,
-    closeByOutsideClick: false,
-    closeByBackdropClick: false,
-    closeOnEscape: true,
-    animate: true,
-    on: {
-      popoverClosed() {
-        const focusInside = Boolean(popover.el?.contains(document.activeElement));
-        if (activeVoiceErrorPopover === popover) activeVoiceErrorPopover = null;
-        try {
-          popover.destroy();
-        } catch {
-          // Already gone.
-        }
-        if (focusInside && state.voice.mode === 'idle') {
-          window.requestAnimationFrame(() => dom.composerAction.focus({ preventScroll: true }));
-        }
-      },
-    },
-  });
-  activeVoiceErrorPopover = popover;
-  popover.open();
-  window.requestAnimationFrame(() => {
-    if (activeVoiceErrorPopover !== popover) return;
-    $('[data-voice-error-action="retry"]', popover.el)?.focus({ preventScroll: true });
-  });
-}
-
-function updateComposerMoreButton() {
-  const mode = state.voice.mode;
-  const cancelable = ['connecting', 'recording', 'stopping', 'preview'].includes(mode);
-  const previewing = mode === 'preview';
-  const sending = mode === 'sending';
-  dom.moreBtn.innerHTML = icon(cancelable || sending ? 'xmark' : 'plus');
-  let label = 'More actions';
-  let title = 'More';
-  if (mode === 'connecting') {
-    label = 'Cancel microphone request';
-    title = 'Cancel';
-  } else if (mode === 'recording' || mode === 'stopping') {
-    label = 'Cancel recording';
-    title = 'Cancel';
-  } else if (previewing) {
-    label = 'Discard recording';
-    title = 'Discard';
-  } else if (sending) {
-    label = 'Sending voice message';
-    title = 'Sending';
-  }
-  dom.moreBtn.setAttribute('aria-label', label);
-  dom.moreBtn.title = title;
-  if (sending) dom.moreBtn.setAttribute('aria-disabled', 'true');
-  else dom.moreBtn.removeAttribute('aria-disabled');
-}
-
-function renderComposerMode() {
-  const mode = state.voice.mode;
-  const recordModes = ['recording', 'stopping'];
-  const previewModes = ['preview', 'sending'];
-  const capturing = recordModes.includes(mode) || previewModes.includes(mode);
-  dom.messagebarEl.classList.toggle('is-voice-capturing', capturing);
-  dom.composerInput.hidden = capturing;
-  dom.recordPanel.hidden = !recordModes.includes(mode);
-  dom.previewPanel.hidden = !previewModes.includes(mode);
-  if (!recordModes.includes(mode)) dom.recordPanel.innerHTML = '';
-  if (!previewModes.includes(mode)) {
-    dom.previewPanel.innerHTML = '';
-    dom.previewPanel.removeAttribute('aria-busy');
-  }
-  if (previewModes.includes(mode)) renderPreviewPanel();
-  else if (recordModes.includes(mode)) renderRecordPanel();
-  if (mode === 'connecting' || mode === 'sending') dom.messagebarEl.setAttribute('aria-busy', 'true');
-  else dom.messagebarEl.removeAttribute('aria-busy');
-  updateComposerMoreButton();
-  updateComposerAction();
-}
-
-async function startVoiceRecording() {
-  const current = state.voice;
-  if (
-    current.mode === 'connecting' ||
-    current.mode === 'recording' ||
-    current.mode === 'stopping' ||
-    current.mode === 'sending'
-  ) return;
-  if (current.mode !== 'idle') {
-    abandonVoice({ revokePreview: true });
-    renderComposerMode();
-  }
-  closeVoiceErrorPopover(false);
-  if (activeEmojiPopover) activeEmojiPopover.close();
-  if (document.activeElement === dom.composerInput) dom.composerInput.blur();
-  $$('.voice-audio').forEach((audio) => {
-    if (!audio.paused) audio.pause();
-  });
-
-  const voice = createVoiceState();
-  state.voice = voice;
-  voice.mode = 'connecting';
-  renderComposerMode();
-  announce('Requesting microphone access.');
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    failVoiceCapture(
-      voice,
-      'Recording needs a secure connection',
-      'Open this prototype over HTTPS or localhost in a current browser. You can still type or attach photos.',
-    );
-    return;
-  }
-  if (typeof window.MediaRecorder === 'undefined') {
-    failVoiceCapture(
-      voice,
-      'Recording isn’t supported here',
-      'This browser can’t create voice notes. Try a current version of Chrome, Edge, Firefox, or Safari.',
-    );
-    return;
-  }
-
-  try {
-    await voiceReleaseBarrier;
-    if (state.voice !== voice || voice.mode !== 'connecting') return;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    if (state.voice !== voice || voice.mode !== 'connecting') {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    voice.stream = stream;
-    voice.inputLabel = stream.getAudioTracks()[0]?.label || '';
-    const mimeType = pickAudioMimeType();
-    let recorder;
-    try {
-      recorder = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream);
-    } catch {
-      recorder = new window.MediaRecorder(stream);
-    }
-    voice.recorder = recorder;
-    voice.mimeType = recorder.mimeType || mimeType || 'audio/webm';
-    voice.chunks = [];
-    recorder.ondataavailable = (event) => {
-      if (state.voice === voice && event.data && event.data.size > 0) voice.chunks.push(event.data);
-    };
-    recorder.onstop = () => handleRecorderStopped(voice, recorder);
-    recorder.onerror = () => {
-      if (state.voice !== voice || voice.mode !== 'recording') return;
-      failVoiceCapture(
-        voice,
-        'Recording stopped unexpectedly',
-        'The microphone stopped providing audio. Check the selected input device, then try again.',
-      );
-    };
-    setupSpeechRecognition(voice);
-    voice.startedAt = performance.now();
-    voice.elapsed = 0;
-    voice.mode = 'recording';
-    recorder.start(200);
-    renderComposerMode();
-    startAudioMeter(voice);
-    voice.timer = window.setInterval(() => updateRecordingTimer(voice), 200);
-    window.requestAnimationFrame(() => {
-      if (state.voice === voice && voice.mode === 'recording') {
-        dom.composerAction.focus({ preventScroll: true });
-      }
-    });
-    announce('Recording started. Stop or release to preview it.');
-  } catch (error) {
-    if (state.voice !== voice || voice.mode !== 'connecting') return;
-    const copy = micErrorCopy(error);
-    failVoiceCapture(voice, copy.title, copy.body);
-  }
-}
-
-function waitForRecorderData(recorder, timeoutMs = 250) {
-  return new Promise((resolve) => {
-    if (!recorder || recorder.state === 'inactive' || typeof recorder.requestData !== 'function') {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      recorder.removeEventListener('dataavailable', onData);
-      resolve();
-    };
-    const onData = () => finish();
-    const timer = window.setTimeout(finish, timeoutMs);
-    recorder.addEventListener('dataavailable', onData);
-    try {
-      recorder.requestData();
-    } catch {
-      finish();
-    }
-  });
-}
-
-function failVoiceCapture(voice, title, body) {
-  if (state.voice !== voice) return;
-  abandonVoice({ revokePreview: true });
-  renderComposerMode();
-  showVoiceError(title, body);
-  announce(title);
-}
-
-function emptyVoiceCaptureMessage(voice) {
-  const device = voice.inputLabel ? ` (${voice.inputLabel})` : '';
-  return `The selected microphone${device} opened, but it didn’t produce any audio. Check that it isn’t muted, or choose another input in your system or browser settings, then try again.`;
-}
-
-function cancelVoiceCapture(voice, announcement = 'Recording cancelled.') {
-  if (state.voice !== voice) return;
-  abandonVoice({ revokePreview: true });
-  renderComposerMode();
-  focusedOnComposer();
-  announce(announcement);
-}
-
-async function stopVoiceRecording() {
-  const voice = state.voice;
-  if (voice.mode !== 'recording') return;
-  const recorder = voice.recorder;
-  if (!recorder || recorder.state === 'inactive') {
-    failVoiceCapture(
-      voice,
-      'Recording stopped unexpectedly',
-      'The recorder stopped before the preview could be prepared. Check the selected input device, then try again.',
-    );
-    return;
-  }
-  if (typeof recorder.pause !== 'function' || typeof recorder.resume !== 'function') {
-    failVoiceCapture(
-      voice,
-      'Recording preview isn’t available',
-      'This browser can’t pause and continue a recording. Try a current version of Chrome, Edge, Safari, or Firefox.',
-    );
-    return;
-  }
-  voice.elapsed = Math.min(MAX_RECORD_SECONDS, (performance.now() - voice.startedAt) / 1000);
-  voice.mode = 'stopping';
-  window.clearInterval(voice.timer);
-  voice.timer = 0;
-  stopAudioMeter(voice, false);
-  detachSpeechRecognition(voice);
-  renderComposerMode();
-  try {
-    if (recorder.state === 'recording') recorder.pause();
-  } catch {
-    failVoiceCapture(voice, 'The recording couldn’t be previewed', 'Try recording again. Typing and attachments still work.');
-    return;
-  }
-  if (recorder.state !== 'paused') {
-    failVoiceCapture(voice, 'The recording couldn’t be previewed', 'Try recording again. Typing and attachments still work.');
-    return;
-  }
-  await waitForRecorderData(recorder);
-  if (state.voice !== voice || voice.mode !== 'stopping') return;
-  finalizeVoicePreview(voice, recorder);
-}
-
-function finalizeVoicePreview(voice, recorder) {
-  if (state.voice !== voice || voice.recorder !== recorder || voice.mode !== 'stopping') return;
-  const blob = new Blob(voice.chunks, { type: recorder.mimeType || voice.mimeType || 'audio/webm' });
-  if (!blob.size) {
-    if ((Number(voice.elapsed) || 0) < SILENT_EMPTY_STOP_SECONDS) {
-      cancelVoiceCapture(voice);
-    } else {
-      failVoiceCapture(voice, 'Microphone returned no audio', emptyVoiceCaptureMessage(voice));
-    }
-    return;
-  }
-  const url = URL.createObjectURL(blob);
-  const duration = Math.max(0.2, Math.min(MAX_RECORD_SECONDS, Number(voice.elapsed) || 0.2));
-  const transcript = currentLiveTranscript(voice);
-  voice.snapshotBlob = blob;
-  voice.preview = {
-    id: 'preview',
-    type: 'sent',
-    kind: 'voice',
-    audioUrl: url,
-    duration,
-    waveform: recordedVoiceWaveform(voice.levels),
-    transcript,
-    transcribed: true,
-    transcriptOpen: false,
-    speed: 1,
-  };
-  voice.editedTranscript = transcript;
-  voice.mode = 'preview';
-  renderComposerMode();
-  window.requestAnimationFrame(() => {
-    if (state.voice !== voice) return;
-    $('.voice-message--preview .voice-play', dom.previewPanel)?.focus({ preventScroll: true });
-  });
-  announce('Recording ready. Preview it, add more audio, or send.');
-}
-
-function resumeVoicePreview() {
-  const voice = state.voice;
-  if (voice.mode !== 'preview' || !voice.preview) return;
-  const recorder = voice.recorder;
-  if (!recorder || recorder.state !== 'paused' || typeof recorder.resume !== 'function') {
-    announce('This recording can’t be continued in this browser. Send it or discard it.');
-    return;
-  }
-  closeVoiceTranscriptPopover(false);
-  $$('.voice-audio', dom.previewPanel).forEach((audio) => audio.pause());
-  closeSpeedPopover();
-  try {
-    recorder.resume();
-  } catch {
-    announce('The recording could not be resumed.');
-    return;
-  }
-  const oldUrl = voice.preview.audioUrl;
-  voice.finalTranscript = voice.editedTranscript.trim();
-  voice.interimTranscript = '';
-  voice.speechStopped = false;
-  voice.speechRetries = 0;
-  voice.preview = null;
-  voice.snapshotBlob = null;
-  voice.sending = false;
-  if (oldUrl) URL.revokeObjectURL(oldUrl);
-  voice.mode = 'recording';
-  voice.startedAt = performance.now() - voice.elapsed * 1000;
-  startAudioMeter(voice);
-  if (!voice.speechUnavailable) setupSpeechRecognition(voice);
-  renderComposerMode();
-  window.clearInterval(voice.timer);
-  voice.timer = window.setInterval(() => updateRecordingTimer(voice), 200);
-  window.requestAnimationFrame(() => {
-    if (state.voice !== voice) return;
-    dom.composerAction.focus({ preventScroll: true });
-  });
-  announce('Recording resumed. Stop to preview again.');
-}
-
-function discardVoicePreview() {
-  if (state.voice.mode !== 'preview') return;
-  abandonVoice({ revokePreview: true });
-  renderComposerMode();
-  focusedOnComposer();
-  announce('Voice note discarded.');
-}
-
-function handleRecorderStopped(voice, recorder) {
-  if (state.voice !== voice || voice.recorder !== recorder) return;
-  if (voice.mode !== 'sending') return;
-  finalizeVoiceSend(voice, recorder);
-}
-
-function finalizeVoiceSend(voice, recorder, { preferSnapshot = false } = {}) {
-  if (state.voice !== voice || voice.recorder !== recorder || voice.mode !== 'sending') return;
-  window.clearTimeout(voice.sendTimer);
-  const type = recorder?.mimeType || voice.mimeType || 'audio/webm';
-  let blob = null;
-  if (!preferSnapshot) blob = new Blob(voice.chunks, { type });
-  if ((!blob || !blob.size) && voice.snapshotBlob?.size) blob = voice.snapshotBlob;
-  if (!blob || !blob.size) {
-    failVoiceCapture(
-      voice,
-      'The voice message couldn’t be sent',
-      'Try recording it again. Typing and attachments still work.',
-    );
-    return;
-  }
-  const finalUrl = URL.createObjectURL(blob);
-  const message = {
-    id: uid('m'),
-    type: 'sent',
-    kind: 'voice',
-    audioUrl: finalUrl,
-    duration: Math.max(0.2, Math.min(MAX_RECORD_SECONDS, Number(voice.elapsed) || 0.2)),
-    waveform: recordedVoiceWaveform(voice.levels),
-    transcript: voice.editedTranscript.trim(),
-    transcribed: true,
-    transcriptOpen: false,
-    speed: 1,
-  };
-  dom.previewPanel.removeAttribute('aria-busy');
-  abandonVoice({ revokePreview: true });
-  renderComposerMode();
-  addMessage(message);
-  scheduleReply('voice');
-  focusedOnComposer();
-  announce('Voice message sent.');
-}
-
-function sendVoicePreview() {
-  const voice = state.voice;
-  if (voice.mode !== 'preview' || !voice.preview || voice.sending) return;
-  const recorder = voice.recorder;
-  closeVoiceTranscriptPopover(false);
-  voice.sending = true;
-  voice.mode = 'sending';
-  voice.speechStopped = true;
-  closeSpeedPopover();
-  $$('.voice-audio', dom.previewPanel).forEach((audio) => audio.pause());
-  renderComposerMode();
-  if (!recorder || recorder.state === 'inactive') {
-    finalizeVoiceSend(voice, recorder, { preferSnapshot: true });
-    return;
-  }
-  window.clearTimeout(voice.sendTimer);
-  voice.sendTimer = window.setTimeout(() => {
-    if (state.voice === voice && voice.mode === 'sending') {
-      finalizeVoiceSend(voice, recorder, { preferSnapshot: true });
-    }
-  }, 1500);
-  try {
-    recorder.stop();
-  } catch {
-    finalizeVoiceSend(voice, recorder, { preferSnapshot: true });
-  }
-}
-
-
-function sendPreviewAsText() {
-  const voice = state.voice;
-  if (voice.mode !== 'preview' || voice.sending) return;
-  const text = voice.editedTranscript.trim();
-  if (!text) return;
-  abandonVoice({ revokePreview: true });
-  renderComposerMode();
-  addMessage({ id: uid('m'), type: 'sent', kind: 'text', text });
-  scheduleReply('text');
-  focusedOnComposer();
-  announce('Transcript sent as text.');
+  voiceComposer.refreshAction();
 }
 
 /* --------------------------------------------------------------------------
@@ -2390,9 +1011,7 @@ async function startCameraStream(camera) {
 
 function openCamera() {
   if (state.camera) return;
-  $$('.voice-audio').forEach((audio) => {
-    if (!audio.paused) audio.pause();
-  });
+  pauseAllVoicePlayers();
   let sheet;
   sheet = app.sheet.create({
     content: cameraSheetHtml(),
@@ -2485,109 +1104,91 @@ function openCamera() {
 }
 
 /* --------------------------------------------------------------------------
-   Input handling
+   Composer boot and input handling
    -------------------------------------------------------------------------- */
 
-function clearVoiceClickSuppression() {
-  suppressVoiceClick = false;
-  window.clearTimeout(suppressVoiceClickTimer);
-}
-
-function onCapturingVoiceClick(event) {
-  if (!suppressVoiceClick || event.detail === 0) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  clearVoiceClickSuppression();
+function initVoiceComposer() {
+  const referenceRecordingCapture = ({ onLevel }) =>
+    createDemoVoiceCapture({
+      onLevel: () => onLevel?.(REFERENCE_WAVEFORMS.recording),
+    });
+  voiceComposer = app.voiceComposer.create({
+    el: dom.messagebarEl,
+    textareaEl: dom.composerInput,
+    leadingEl: dom.moreBtn,
+    leadingIconEl: dom.moreIcon,
+    actionEl: dom.composerAction,
+    actionIconEl: dom.composerActionIcon,
+    stageEl: dom.composerStage,
+    hintEl: dom.composerHint,
+    maxHeight: 132,
+    resizePage: false,
+    capture: REFERENCE_MODE === 'recording' ? referenceRecordingCapture : createDemoVoiceCapture,
+    on: {
+      more() {
+        openMoreActions();
+      },
+      submit(composer, payload) {
+        sendCurrentTextAndAttachments(payload);
+      },
+      recordStart() {
+        if (activeEmojiPopover) activeEmojiPopover.close();
+        pauseAllVoicePlayers();
+        announce('Recording started. Tap the red button when you are done.');
+      },
+      preview() {
+        if (REFERENCE_MODE === 'preview') {
+          voiceComposer.previewPlayer?.setWaveform(REFERENCE_WAVEFORMS.preview, 38);
+          window.setTimeout(() => voiceComposer.previewPlayer?.playButton?.blur(), 60);
+        }
+        announce('Recording ready. Play to review, add more audio, or send.');
+      },
+      resume() {
+        announce('Recording resumed.');
+      },
+      send(composer, result) {
+        addMessage({
+          id: uid('m'),
+          type: 'sent',
+          kind: 'voice',
+          audioUrl: result.url,
+          duration: result.duration,
+          waveform: result.waveform,
+          speed: 1,
+        });
+        scheduleReply('voice');
+        focusedOnComposer();
+        announce('Voice message sent.');
+      },
+      cancel(composer, detail) {
+        focusedOnComposer();
+        announce(detail?.preview ? 'Voice note discarded.' : 'Recording cancelled.');
+      },
+      hint(composer, detail) {
+        announce(detail?.text || '');
+      },
+    },
+  });
+  voiceComposer.messagebar.on('messagebarAttachmentDelete', onAttachmentDelete);
 }
 
 function onDocumentClick(event) {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
-
-  if (activeTranscriptPopover && !target.closest('.voice-transcript-popover') && !target.closest('#composerAction')) {
-    closeVoiceTranscriptPopover();
+  const keepButton = target.closest('[data-keep-voice]');
+  if (keepButton) {
+    event.preventDefault();
+    const message = state.messages.find((item) => item.id === keepButton.dataset.keepVoice);
+    if (message) message.kept = true;
+    keepButton.remove();
+    announce('Voice message kept.');
+    return;
   }
-  if (activeVoiceErrorPopover && !target.closest('.voice-error-popover')) {
-    closeVoiceErrorPopover();
-  }
-
   const emojiButton = target.closest('[data-emoji]');
-  if (emojiButton) {
-    insertEmoji(emojiButton.dataset.emoji);
-    return;
-  }
-
-  const voiceButton = target.closest('[data-voice-action]');
-  if (voiceButton) {
-    handleVoiceAction(voiceButton.dataset.voiceAction, voiceButton);
-    return;
-  }
-
-  const voiceErrorButton = target.closest('[data-voice-error-action]');
-  if (voiceErrorButton) {
-    const action = voiceErrorButton.dataset.voiceErrorAction;
-    closeVoiceErrorPopover(false);
-    if (action === 'retry') startVoiceRecording();
-    else focusedOnComposer();
-    return;
-  }
-
-  const previewButton = target.closest('[data-preview-action]');
-  if (previewButton) {
-    const action = previewButton.dataset.previewAction;
-    if (action === 'resume') resumeVoicePreview();
-    else if (action === 'send-text') sendPreviewAsText();
-    else if (action === 'send-voice') sendVoicePreview();
-    else if (action === 'close-transcript') closeVoiceTranscriptPopover();
-  }
-}
-
-function onDocumentInput(event) {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-  if (target.classList.contains('voice-seek')) {
-    handleVoiceSeek(target);
-    return;
-  }
-  if (target.id === 'transcriptEdit') {
-    const voice = state.voice;
-    if (voice.mode !== 'preview') return;
-    voice.editedTranscript = target.value;
-    autoResizeTranscript();
-    const sendText = $('[data-preview-action="send-text"]');
-    if (sendText) {
-      const empty = !target.value.trim();
-      sendText.disabled = empty;
-      sendText.classList.toggle('disabled', empty);
-    }
-  }
+  if (emojiButton) insertEmoji(emojiButton.dataset.emoji);
 }
 
 function onDocumentKeydown(event) {
-  if (event.key === 'Escape' && (activeTranscriptPopover || activeVoiceErrorPopover)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (activeTranscriptPopover) closeVoiceTranscriptPopover();
-    else closeVoiceErrorPopover();
-    return;
-  }
-  if (event.target instanceof Element) {
-    const speedOption = event.target.closest('.voice-speed-option');
-    if (speedOption) {
-      const options = $$('.voice-speed-option', speedOption.closest('.voice-speed-menu'));
-      const currentIndex = options.indexOf(speedOption);
-      let nextIndex = -1;
-      if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % options.length;
-      else if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + options.length) % options.length;
-      else if (event.key === 'Home') nextIndex = 0;
-      else if (event.key === 'End') nextIndex = options.length - 1;
-      if (nextIndex >= 0) {
-        event.preventDefault();
-        options[nextIndex]?.focus({ preventScroll: true });
-        return;
-      }
-    }
-  }
   if (event.key === ' ' && event.target.matches?.('a[role="button"]')) {
     event.preventDefault();
     event.target.click();
@@ -2595,44 +1196,20 @@ function onDocumentKeydown(event) {
   }
   if (event.target !== dom.composerInput) return;
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  if (!voiceComposer || voiceComposer.mode !== 'idle') return;
   const sendByEnter = !coarsePointerMq.matches;
   const commandSend = event.metaKey || event.ctrlKey;
   if (!sendByEnter && !commandSend) return;
-  if (!dom.composerInput.value.trim().length && !messagebar.attachments.length) return;
+  if (!voiceComposer.hasContent()) return;
   event.preventDefault();
-  sendCurrentTextAndAttachments();
+  voiceComposer.submit();
 }
 
 function onAnyAudioPlay(event) {
-  if (!(event.target instanceof HTMLAudioElement) || !event.target.classList.contains('voice-audio')) return;
-  $$('.voice-audio').forEach((audio) => {
+  if (!(event.target instanceof HTMLAudioElement) || !event.target.classList.contains('voice-player__audio')) return;
+  $$('.voice-player__audio').forEach((audio) => {
     if (audio !== event.target) audio.pause();
   });
-}
-
-function initMessagebar() {
-  messagebar = app.messagebar.create({
-    el: dom.messagebarEl,
-    textareaEl: dom.composerInput,
-    maxHeight: 132,
-    resizePage: false,
-  });
-  messagebar.on('messagebarAttachmentDelete', onAttachmentDelete);
-}
-
-function setupComposerActionWidth() {
-  const sync = () => {
-    const width = dom.composerAction.getBoundingClientRect().width;
-    if (width > 0) {
-      dom.messagebarEl.style.setProperty('--composer-action-width', `${width}px`);
-    }
-  };
-  sync();
-  window.addEventListener('resize', sync);
-  if (typeof window.ResizeObserver === 'function') {
-    composerActionObserver = new ResizeObserver(sync);
-    composerActionObserver.observe(dom.composerAction);
-  }
 }
 
 function setupViewportHeight() {
@@ -2649,39 +1226,12 @@ function setupViewportHeight() {
 }
 
 function bindEvents() {
-  dom.moreBtn.addEventListener('click', (event) => {
-    event.preventDefault();
-    const mode = state.voice.mode;
-    if (mode === 'connecting' || mode === 'recording' || mode === 'stopping') {
-      cancelVoiceCapture(state.voice, 'Recording cancelled.');
-    } else if (mode === 'preview') {
-      discardVoicePreview();
-    } else if (mode === 'idle') {
-      openMoreActions();
-    }
-  });
-  dom.composerAction.addEventListener('click', (event) => {
-    event.preventDefault();
-    handleActionClick();
-  });
-  dom.composerAction.addEventListener('pointerdown', onComposerActionPointerDown);
-  dom.composerAction.addEventListener('contextmenu', (event) => event.preventDefault());
-  dom.composerAction.addEventListener('selectstart', (event) => event.preventDefault());
-  dom.composerInput.addEventListener('input', updateComposerAction);
-  dom.composerInput.addEventListener('keydown', onDocumentKeydown);
   dom.imageInput.addEventListener('change', onImagePicked);
-  document.addEventListener('pointerdown', clearVoiceClickSuppression, true);
-  document.addEventListener('click', onCapturingVoiceClick, true);
   document.addEventListener('click', onDocumentClick);
-  document.addEventListener('input', onDocumentInput);
   document.addEventListener('keydown', onDocumentKeydown);
   document.addEventListener('play', onAnyAudioPlay, true);
-  for (const type of ['play', 'pause', 'timeupdate', 'seeking', 'seeked', 'loadedmetadata', 'durationchange', 'ended']) {
-    document.addEventListener(type, onVoiceAudioEvent, true);
-  }
   window.addEventListener('beforeunload', () => {
-    releaseComposerHold(composerHold);
-    abandonVoice({ revokePreview: true });
+    voiceComposer?.destroy();
     if (state.camera) {
       if (state.camera.recorder && state.camera.recorder.state !== 'inactive') {
         try {
@@ -2696,14 +1246,30 @@ function bindEvents() {
 }
 
 function boot() {
+  if (REFERENCE_MODE === 'preview' || REFERENCE_MODE === 'typed' || REFERENCE_MODE === 'recording') {
+    app.setDarkMode(true);
+  }
   createMessagesInstance();
-  initMessagebar();
-  setupComposerActionWidth();
+  initVoiceComposer();
   bindEvents();
   renderMessages();
   setupViewportHeight();
-  updateComposerAction();
   announce('Conversation with Maya Chen loaded.');
+  if (REFERENCE_MODE === 'typed') {
+    dom.composerInput.value = 'Texting me to say hi and I was just';
+    voiceComposer.refreshAction();
+    dom.composerInput.focus({ preventScroll: true });
+    dom.composerInput.setSelectionRange(dom.composerInput.value.length, dom.composerInput.value.length);
+  }
+  if (REFERENCE_MODE === 'preview') {
+    voiceComposer.startRecording('handsfree');
+    window.setTimeout(() => {
+      if (voiceComposer.mode === 'recording') voiceComposer.stopToPreview();
+    }, 4000);
+  }
+  if (REFERENCE_MODE === 'recording') {
+    voiceComposer.startRecording('handsfree');
+  }
 }
 
 boot();

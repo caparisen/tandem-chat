@@ -1,0 +1,537 @@
+/* Voice Player — an iMessage-style audio message surface for Framework7.
+   Native F7 Button, Popover and icon styles are kept. This file only describes
+   the audio-specific waveform, timeline, speed menu and preview layout. */
+
+.voice-player-slot {
+  width: min(242px, calc(86vw - 46px));
+  max-width: 100%;
+  min-width: 0;
+}
+
+.message.message-voice {
+  max-width: 86%;
+}
+
+.voice-player {
+  --voice-bubble-bg: var(--f7-message-received-bg-color, #e5e5ea);
+  --voice-foreground: var(--f7-message-received-text-color, #000);
+  --voice-focus-color: var(--voice-foreground);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--voice-foreground);
+}
+
+.message.message-sent .voice-player {
+  --voice-bubble-bg: var(--f7-theme-color, #0060c0);
+  --voice-foreground: var(--f7-message-sent-text-color, #fff);
+  --voice-focus-color: var(--voice-foreground);
+}
+
+.voice-player--preview {
+  --voice-bubble-bg: transparent;
+  --voice-foreground: var(--f7-text-color, currentColor);
+  --voice-focus-color: currentColor;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+}
+
+.voice-player__main {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 41px;
+  border-radius: 16px;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.voice-player--preview .voice-player__main {
+  flex: 1 1 auto;
+  min-height: 36px;
+}
+
+.voice-player__audio {
+  display: none;
+}
+
+.voice-button {
+  flex: none;
+  width: var(--f7-button-height);
+  min-width: var(--f7-button-height);
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.voice-button .f7-icons {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.voice-player__play .f7-icons {
+  font-size: 16px;
+  /* The Framework7 play/pause glyphs sit half a pixel above the icon box's
+     geometric centre; nudge them onto the circle's visual centre. */
+  transform: translateY(0.5px);
+}
+
+.voice-player__play {
+  position: relative;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  margin: -7px 0 -7px -7px;
+  padding: 7px;
+  border-radius: 50%;
+  background-clip: content-box;
+  --f7-button-height: 44px;
+  --f7-button-fill-bg-color: var(--voice-foreground);
+  --f7-button-fill-text-color: var(--voice-bubble-bg);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 82%, transparent);
+}
+
+/* The button keeps a 44×44 hit box and draws a 30px circle in its content
+   box. Negative margins remove the transparent padding from layout, so the
+   visible spacing and the scrubbable waveform geometry stay unchanged. */
+
+.voice-player--preview .voice-player__play {
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 14%, transparent);
+  --f7-button-fill-text-color: var(--p-text-primary, var(--f7-text-color));
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 24%, transparent);
+}
+
+.voice-player__scrubber {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.voice-player.is-scrubbing .voice-player__scrubber {
+  cursor: grabbing;
+}
+
+.voice-player.is-swiping .voice-player__main {
+  cursor: ew-resize;
+}
+
+.voice-player__wave-bg,
+.voice-player__wave-fg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.voice-player__wave-bg {
+  opacity: 0.36;
+}
+
+.voice-player__wave-fg {
+  clip-path: inset(0 calc(100% - var(--voice-progress, 0%)) 0 0);
+}
+
+.voice-player__bar {
+  flex: 1 1 0;
+  width: auto;
+  max-width: 3px;
+  min-width: 0;
+  height: var(--voice-bar-height, 20%);
+  min-height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.voice-player__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--voice-progress, 0%);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 999px;
+  background: currentColor;
+  pointer-events: none;
+}
+
+.voice-player__time {
+  flex: none;
+  min-width: 44px;
+  min-height: 41px;
+  margin-left: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-player--preview .voice-player__time {
+  min-height: 32px;
+}
+
+.voice-player__speed {
+  display: none;
+  flex: none;
+  width: auto;
+  position: relative;
+  overflow: visible;
+  --f7-button-height: 28px;
+  --f7-button-min-width: 44px;
+  --f7-button-padding-horizontal: 6px;
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--voice-foreground) 18%, transparent);
+  --f7-button-fill-text-color: var(--voice-foreground);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 28%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-player.is-playing .voice-player__speed {
+  display: inline-flex;
+}
+
+.voice-player__total {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-player__elapsed {
+  display: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-player.is-playing .voice-player__total,
+.voice-player.is-playing .voice-player__continue {
+  display: none;
+}
+
+.voice-player.is-playing .voice-player__elapsed {
+  display: block;
+}
+
+.voice-player__continue {
+  flex: none;
+  position: relative;
+  width: auto;
+  overflow: visible;
+  --f7-button-height: 28px;
+  --f7-button-padding-horizontal: 8px;
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 14%, transparent);
+  --f7-button-fill-text-color: var(--p-text-primary, var(--f7-text-color));
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 24%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.voice-player__continue .f7-icons {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.voice-player__transcript-toggle {
+  align-self: flex-start;
+  width: auto;
+  position: relative;
+  flex: none;
+  overflow: visible;
+  --f7-button-padding-horizontal: 0px;
+  --f7-button-text-color: var(--voice-foreground);
+  --f7-button-pressed-text-color: var(--voice-foreground);
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--voice-foreground) 15%, transparent);
+}
+
+.voice-player__transcript {
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Sent transcription state from the reference: the text sits inside the
+   bubble without a disclosure button. */
+.voice-player--inline {
+  gap: 15px;
+  padding-bottom: 2.5px;
+  padding-top: 11.5px;
+}
+
+.voice-player__transcript--inline {
+  width: calc(100% + 2px);
+  font-size: 13px;
+  line-height: 16.5px;
+}
+
+.voice-player__transcript[hidden] {
+  display: none !important;
+}
+
+/* The speed menu uses the Framework7 Popover surface and Button rows. */
+
+.popover.voice-speed-popover {
+  --f7-popover-width: 224px;
+  width: 224px;
+}
+
+.voice-speed-popover .popover-inner {
+  padding: 0;
+}
+
+.voice-speed-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.voice-speed-option {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  --f7-button-height: 44px;
+  --f7-button-padding-horizontal: 10px;
+  --f7-button-border-radius: 10px;
+  --f7-button-text-color: var(--p-text-primary, var(--f7-text-color));
+  --f7-button-pressed-text-color: var(--p-text-primary, var(--f7-text-color));
+  --f7-button-pressed-bg-color: color-mix(in srgb, var(--p-text-primary, var(--f7-text-color)) 8%, transparent);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+@media (hover: hover) {
+  .voice-speed-option:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+}
+
+.voice-speed-option[aria-checked='true'] {
+  background: color-mix(in srgb, var(--f7-theme-color) 16%, transparent);
+}
+
+.voice-speed-check {
+  flex: none;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.voice-speed-check .f7-icons {
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Focus rings. F7 Buttons set outline: 0, so the audio controls restore one. */
+
+.voice-button:focus-visible,
+.voice-player__speed:focus-visible,
+.voice-player__continue:focus-visible,
+.voice-player__transcript-toggle:focus-visible,
+.voice-speed-option:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 2px;
+}
+
+.voice-player .voice-player__play:focus-visible,
+.voice-player .voice-player__speed:focus-visible,
+.voice-player .voice-player__continue:focus-visible,
+.voice-player .voice-player__transcript-toggle:focus-visible {
+  outline-color: var(--voice-focus-color);
+}
+
+.voice-player__scrubber:focus-visible {
+  outline: 2px solid var(--voice-focus-color);
+  outline-offset: 4px;
+}
+
+.voice-speed-option:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Touch models: enlarge hit targets without changing the compact capsules. */
+
+@media (max-width: 719.98px), (pointer: coarse) {
+  .voice-player__main {
+    min-height: 44px;
+  }
+
+  .voice-player__speed::after,
+  .voice-player__continue::after,
+  .voice-player__transcript-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+}
+
+/* Reference preview: relative to the untouched F7 40px leading button, the
+   preview capsule is 78px high and its play/send actions are 40px. */
+
+.voice-composer--preview .voice-player--preview .voice-player__main {
+  --voice-preview-gap: 15px;
+  gap: var(--voice-preview-gap);
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__play {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background-clip: border-box;
+  --f7-button-height: 40px;
+  transition:
+    width 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    min-width 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    margin-right 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 160ms ease,
+    transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__play .f7-icons {
+  font-size: 20px;
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__scrubber {
+  height: 19px;
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__time {
+  min-width: 70px;
+  min-height: 40px;
+  margin-left: 0;
+  transition: min-width 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__continue {
+  min-width: 70px;
+  justify-content: center;
+  --f7-button-height: 30px;
+  --f7-button-padding-horizontal: 10px;
+  font-size: 13px;
+  transition:
+    min-width 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    padding 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    font-size 220ms cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__continue .f7-icons {
+  font-size: 16px;
+  overflow: hidden;
+  transition:
+    width 240ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 140ms ease,
+    transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.voice-composer--preview .voice-player--preview .voice-player__continue > span {
+  transition: margin-left 240ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Hold-and-drag scrub state. The waveform and total time become the only
+   content inside the capsule: play and send leave toward their edges and the
+   + duration pill loses its fill and plus icon, leaving the total time. */
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__play {
+  width: 0;
+  min-width: 0;
+  margin-right: calc(var(--voice-preview-gap, 15px) * -1);
+  opacity: 0;
+  transform: translateX(-10px) scale(0.78);
+  pointer-events: none;
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__time {
+  min-width: 84px;
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue,
+.voice-composer--preview.is-scrubbing-preview .voice-player.is-playing .voice-player__continue {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 84px;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--voice-foreground);
+  background-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+  --f7-button-fill-bg-color: transparent;
+  --f7-button-fill-pressed-bg-color: transparent;
+  --f7-button-fill-text-color: var(--voice-foreground);
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue .f7-icons {
+  width: 0;
+  opacity: 0;
+  transform: translateX(-4px);
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__continue > span {
+  margin-left: 0;
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-player--preview .voice-player__elapsed {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .voice-composer--preview .voice-player--preview .voice-player__bar:nth-child(even) {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .voice-composer--preview .voice-player--preview .voice-player__bar:nth-child(4n + 3) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-player,
+  .voice-player * {
+    scroll-behavior: auto;
+  }
+
+  .voice-composer--preview .voice-player--preview .voice-player__play,
+  .voice-composer--preview .voice-player--preview .voice-player__time,
+  .voice-composer--preview .voice-player--preview .voice-player__continue,
+  .voice-composer--preview .voice-player--preview .voice-player__continue .f7-icons,
+  .voice-composer--preview .voice-player--preview .voice-player__continue > span {
+    transition: none;
+  }
+}

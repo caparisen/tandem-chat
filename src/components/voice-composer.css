@@ -1,0 +1,391 @@
+/* Voice Composer — an F7 Messagebar enhancement that keeps recording inside
+   the composer surface. F7 supplies the toolbar, textarea, glass tokens,
+   Buttons, Popover, icons and attachment strip. */
+
+.voice-composer {
+  position: relative;
+  --voice-composer-action-size: 40px;
+  --voice-composer-action-width: 40px;
+  --voice-composer-action-visual: 30px;
+}
+
+.voice-composer [hidden] {
+  display: none !important;
+}
+
+.voice-composer .messagebar-area textarea {
+  padding-right: calc(var(--voice-composer-action-width, var(--voice-composer-action-size)) + 8px);
+}
+
+.voice-composer__action {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: var(--voice-composer-action-size);
+  min-width: var(--voice-composer-action-size);
+  height: var(--voice-composer-action-size);
+  --f7-button-height: var(--voice-composer-action-size);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+/* Keep the whole 40/44px F7 Button as the hit target while drawing the
+   filled send/stop state as a 30px circle inside the input glass. */
+.voice-composer__action.button-fill {
+  padding: calc((var(--voice-composer-action-size) - var(--voice-composer-action-visual)) / 2);
+  background-clip: content-box;
+}
+
+.voice-composer__action:not(.button-fill) {
+  --f7-button-text-color: var(--f7-messagebar-link-color, var(--p-text-primary, var(--f7-text-color)));
+  --f7-button-pressed-text-color: var(--f7-button-text-color);
+}
+
+/* VoiceComposer injects the SVG send surface as the action button's first
+   child. F7's `.button > span ~ i` rule then adds a 4px icon margin, which
+   pushes the stop glyph off-centre; voice action icons centre themselves. */
+.voice-composer .voice-composer__action > .f7-icons {
+  margin-left: 0;
+}
+
+.voice-composer__action--stop {
+  --f7-button-fill-bg-color: color-mix(in srgb, var(--voice-stop-bg, #c81e2b) 22%, transparent);
+  --f7-button-fill-text-color: var(--voice-accent, #c81e2b);
+  --f7-button-fill-pressed-bg-color: color-mix(in srgb, var(--voice-stop-bg, #c81e2b) 32%, transparent);
+}
+
+/* Send states from the iMessage references: a true 38×28px continuous-corner
+   shape with a 44px invisible hit box. The surface is an inline SVG squircle
+   injected by VoiceComposer; no CSS border-radius is used for the visible
+   shape. The 3px/8px offsets center it inside the hit box. */
+.voice-composer__action.voice-composer__action--send {
+  top: 50%;
+  right: 3px;
+  bottom: auto;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0;
+  background-clip: border-box;
+  transform: translateY(-50%);
+  --f7-button-height: 44px;
+  --voice-send-bg: #65c467;
+  --voice-send-bg-pressed: #58b65b;
+  --f7-button-fill-bg-color: transparent;
+  --f7-button-fill-text-color: #fff;
+  --f7-button-fill-pressed-bg-color: transparent;
+}
+
+.voice-composer__send-surface {
+  display: none;
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  width: 38px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.voice-composer__action--send .voice-composer__send-surface {
+  display: block;
+}
+
+.voice-composer__send-surface svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--voice-send-bg);
+  transition: fill 100ms linear;
+}
+
+.voice-composer__action--send.active-state .voice-composer__send-surface svg,
+.voice-composer__action--send:active .voice-composer__send-surface svg {
+  fill: var(--voice-send-bg-pressed);
+}
+
+.voice-composer__action--send .f7-icons {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1;
+  transform: translate(-50%, -50%) scaleY(0.92);
+}
+
+.voice-composer__action:focus-visible {
+  outline: 2px solid var(--f7-theme-color);
+  outline-offset: 2px;
+}
+
+.voice-composer.is-capturing .messagebar-attachments {
+  display: none !important;
+}
+
+.voice-composer.is-capturing .toolbar-pane {
+  align-self: center;
+}
+
+.voice-composer.is-capturing .messagebar-area {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.voice-composer__stage {
+  width: 100%;
+  min-width: 0;
+}
+
+.voice-composer__recording,
+.voice-composer__preview {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.voice-composer__capsule {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--f7-messagebar-textarea-height, 40px);
+  box-sizing: border-box;
+  border-radius: var(--f7-messagebar-textarea-border-radius, 24px);
+  background-color: var(--f7-messagebar-textarea-bg-color);
+  box-shadow: var(--f7-glass-shadow);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  color: var(--f7-messagebar-textarea-text-color, var(--f7-text-color));
+}
+
+.voice-composer__capsule--recording {
+  gap: 8px;
+  width: 100%;
+  padding: 2px calc(var(--voice-composer-action-width, var(--voice-composer-action-size)) + 8px) 2px 14px;
+}
+
+.voice-composer__capsule--preview {
+  gap: 0;
+  padding: 2px calc(var(--voice-composer-action-width, var(--voice-composer-action-size)) + 4px) 2px 2px;
+}
+
+.voice-composer--preview .voice-composer__action {
+  top: 50%;
+  right: 19px;
+  bottom: auto;
+  transform: translateY(-50%);
+  transition:
+    opacity 160ms ease,
+    transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.voice-composer--preview .voice-composer__action--send {
+  --voice-send-bg: #36c759;
+  --voice-send-bg-pressed: #2eb350;
+}
+
+.voice-composer--preview .voice-composer__stage {
+  width: calc(100% - 7px);
+  margin-left: 3px;
+}
+
+.voice-composer--preview .voice-composer__capsule--preview {
+  min-height: 78px;
+  height: 78px;
+  padding: 0 72px 0 18px;
+  border-radius: 39px;
+  transition: padding 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-composer__action {
+  opacity: 0;
+  transform: translateY(-50%) translateX(22px) scale(0.86);
+  pointer-events: none;
+}
+
+.voice-composer--preview.is-scrubbing-preview .voice-composer__capsule--preview {
+  padding: 0 18px;
+}
+
+@media (max-width: 349.98px) {
+  .voice-composer--preview .voice-composer__action {
+    right: 18px;
+  }
+
+  .voice-composer--preview .voice-composer__capsule--preview {
+    padding: 0 64px 0 12px;
+  }
+
+  .voice-composer--preview .voice-player--preview .voice-player__main {
+    --voice-preview-gap: 8px;
+    gap: var(--voice-preview-gap);
+  }
+
+  .voice-composer--preview.is-scrubbing-preview .voice-composer__capsule--preview {
+    padding: 0 12px;
+  }
+}
+
+.voice-composer__record-waveform {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1px;
+}
+
+.voice-composer__record-bar {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 1px;
+  max-width: 3px;
+  height: var(--voice-bar-height, 12%);
+  min-height: 2px;
+  border-radius: 999px;
+  background: var(--voice-accent, #c81e2b);
+  transition: height 80ms linear;
+}
+
+.voice-composer__record-timer {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--voice-accent, #c81e2b);
+}
+
+/* Recording state from the iMessage reference: one wide capsule replaces the
+   leading pane and input. Waveform, timer and the red stop control all live
+   inside it. The F7 +/X pane returns in idle and preview. */
+.ios .voice-composer.voice-composer--recording .toolbar-inner {
+  padding: 4px 28px 8px;
+}
+
+.voice-composer--recording .toolbar-pane {
+  display: none;
+}
+
+.voice-composer--recording .messagebar-area {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+.voice-composer--recording .voice-composer__stage {
+  width: 100%;
+  margin-left: 0;
+}
+
+.voice-composer--recording .voice-composer__capsule--recording {
+  gap: 18px;
+  height: 63px;
+  min-height: 63px;
+  padding: 0 60px 0 24px;
+  border-radius: 31.5px;
+}
+
+.voice-composer--recording .voice-composer__record-waveform {
+  height: 22px;
+}
+
+.voice-composer--recording .voice-composer__record-bar {
+  max-width: 2px;
+}
+
+.voice-composer--recording .voice-composer__record-timer {
+  min-width: 26px;
+  text-align: right;
+}
+
+.voice-composer--recording .voice-composer__action {
+  top: 50%;
+  right: 9.5px;
+  bottom: auto;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 6.5px;
+  border-radius: 50%;
+  background-clip: content-box;
+  transform: translateY(-50%);
+  --f7-button-height: 44px;
+}
+
+html.dark .voice-composer--recording .voice-composer__action--stop {
+  --f7-button-fill-bg-color: #772d2f;
+  --f7-button-fill-text-color: #ff4144;
+  --f7-button-fill-pressed-bg-color: #8a3538;
+}
+
+.voice-composer--recording .voice-composer__action--stop .f7-icons {
+  font-size: 13.5px;
+  transform: translateY(0.5px);
+}
+
+html.dark .voice-composer--recording .voice-composer__capsule--recording {
+  background-color: #1f1f1f;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.dark .voice-composer--recording .voice-composer__record-bar {
+  background: #fd565a;
+}
+
+html.dark .voice-composer--recording .voice-composer__record-timer {
+  color: #ff7879;
+}
+
+.voice-composer__preview[data-preview-state='sending'] .voice-composer__capsule {
+  opacity: 0.72;
+}
+
+/* Quick-tap hint. It is a non-modal F7 Popover anchored to the record button. */
+
+.popover.voice-composer-hint-popover {
+  --f7-popover-width: auto;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.voice-composer-hint-popover .popover-inner {
+  padding: 10px 14px;
+}
+
+.voice-composer__hint-text {
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--p-text-primary, var(--f7-text-color));
+}
+
+@media (max-width: 719.98px), (pointer: coarse) {
+  .voice-composer {
+    --voice-composer-action-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-composer__record-bar {
+    transition: none;
+  }
+
+  .voice-composer--preview .voice-composer__action,
+  .voice-composer--preview .voice-composer__capsule--preview {
+    transition: none;
+  }
+}

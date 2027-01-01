@@ -52,6 +52,64 @@ export const VOICE_WAVEFORMS = {
   ],
 };
 
+// Geometry references measured from the two supplied iMessage screenshots.
+// The first set is used by the large dark preview state; the second by the
+// sent four-second voice bubble. Values are normalized bar heights for the
+// 38-bar reference waveforms.
+export const REFERENCE_WAVEFORMS = {
+  preview: [
+    0.276, 0.276, 0.241, 0.276, 0.276, 0.276, 0.276, 0.241, 0.276, 0.241,
+    0.276, 0.379, 0.586, 0.862, 0.793, 0.862, 0.586, 0.655, 1, 0.655,
+    0.862, 0.448, 0.793, 0.862, 0.862, 0.448, 0.276, 0.448, 0.31, 0.724,
+    0.862, 0.586, 0.655, 0.448, 0.448, 0.241, 0.276, 0.724,
+  ],
+  sent: [
+    0.13, 0.13, 0.162, 0.13, 0.162, 0.13, 0.162, 0.13, 0.585, 0.617,
+    0.78, 0.52, 0.845, 0.975, 0.585, 0.78, 0.78, 0.715, 0.78, 0.91,
+    0.845, 0.812, 0.812, 0.682, 0.845, 0.65, 0.78, 0.487, 0.715, 0.78,
+    0.78, 0.455, 0.292, 0.13, 0.13, 0.13, 0.13, 0.162,
+  ],
+  // Levels are pre-shaped for the live meter's peak + 0.62 power curve so
+  // the 53 visible bars land on the heights measured from the recording crop.
+  recording: [
+    0.12925, 0.20557, 0.12925, 0.20557, 0.2339, 0.39534, 0.43136, 0.17865,
+    0.15319, 0.15319, 0.12925, 0.10689, 0.09632, 0.05009, 0.05841, 0.08618,
+    0.06721, 0.10689, 0.06721, 0.06721, 0.10689, 0.08618, 0.06721, 0.10689,
+    0.06721, 0.12925, 0.08618, 0.06721, 0.4132, 0.50693, 0.44982, 0.43136,
+    0.58705, 0.29462, 0.62876, 0.54643, 0.71541, 0.58705, 0.62876, 0.95008,
+    0.62876, 0.71541, 0.71541, 1, 0.62876, 0.26359, 0.2339, 0.15319, 0.10689,
+    0.10689, 0.10689, 0.05841, 0.05841,
+  ],
+};
+
+export function createReferenceSentMessages() {
+  return [
+    {
+      id: 'reference-previous',
+      type: 'sent',
+      kind: 'text',
+      text: 'On my way home now — see you in a few minutes!',
+      referencePrevious: true,
+    },
+    {
+      id: 'reference-sent-voice',
+      type: 'sent',
+      kind: 'voice',
+      audioUrl: asset('media/voice-reference-4s.wav'),
+      duration: 4,
+      waveform: REFERENCE_WAVEFORMS.sent,
+      bars: 38,
+      transcript: "I hope you're having a really wonderful\nday, mama",
+      transcribed: true,
+      transcriptOpen: true,
+      transcriptMode: 'inline',
+      delivery: 'Delivered',
+      keepable: true,
+      speed: 1,
+    },
+  ];
+}
+
 export const REPLY_POOLS = {
   maya: [
     'That works for me. Want me to send the directions?',

@@ -11,7 +11,7 @@
     <script type="module" src="/src/main.js"></script>
   </head>
   <body class="p-auto-dark-mode">
-    <div id="app" class="chat-root">
+    <div id="app" class="chat-root" role="main">
       <div class="p-window chat-window" id="appWindow">
         <h1 class="sr-only">Conversation with Maya Chen</h1>
 
@@ -19,32 +19,40 @@
           <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Maya Chen"></div>
         </div>
 
-        <footer class="chat-composer" id="composerDock">
+        <div class="chat-composer" id="composerDock">
           <div id="textComposer">
-            <div class="toolbar messagebar chat-messagebar" id="chatMessagebar">
+            <div class="toolbar messagebar chat-messagebar voice-composer" id="chatMessagebar">
               <div class="toolbar-inner">
                 <div class="toolbar-pane">
-                  <a href="#" class="link icon-only" id="moreBtn" role="button" aria-label="More actions" title="More">
-                    <i class="icon f7-icons" aria-hidden="true">plus</i>
+                  <a
+                    href="#"
+                    class="link icon-only"
+                    id="moreBtn"
+                    role="button"
+                    data-voice-composer-leading
+                    aria-label="More actions"
+                    title="More"
+                  >
+                    <i class="icon f7-icons" id="moreIcon" aria-hidden="true">plus</i>
                   </a>
                 </div>
                 <div class="messagebar-area">
                   <textarea
                     id="composerInput"
                     class="resizable"
-                    placeholder="Message"
+                    placeholder="iMessage"
                     aria-label="Message"
                     rows="1"
                   ></textarea>
-                  <div class="voice-composer-slot" id="recordPanel" hidden></div>
-                  <div class="voice-composer-slot" id="previewPanel" hidden></div>
+                  <div class="voice-composer__stage" id="voiceComposerStage" data-voice-composer-stage hidden></div>
                   <button
                     type="button"
                     id="composerAction"
-                    class="button button-round voice-button voice-composer-action"
+                    class="button button-round voice-composer__action"
+                    data-voice-composer-action
                     aria-label="Record a voice message"
                     aria-describedby="composerHint"
-                    title="Hold to record, or tap to start and stop"
+                    title="轻点并按住以录制和发送音频"
                   >
                     <i class="icon f7-icons" id="composerActionIcon" aria-hidden="true">waveform</i>
                   </button>
@@ -52,8 +60,8 @@
               </div>
             </div>
           </div>
-          <span class="sr-only" id="composerHint">Press and hold to record, or tap to start and stop.</span>
-        </footer>
+          <span class="sr-only" id="composerHint" data-voice-composer-hint>轻点并按住以录制和发送音频</span>
+        </div>
       </div>
 
       <input type="file" id="imageInput" accept="image/*" multiple hidden />
