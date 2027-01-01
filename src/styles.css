@@ -483,6 +483,10 @@ html.dark .chat-root {
     min-height: 44px;
   }
 
+  .chat-root .chat-messagebar .voice-capsule {
+    min-height: 44px;
+  }
+
   .voice-button,
   .voice-action-button {
     --f7-button-height: 44px;
@@ -504,8 +508,7 @@ html.dark .chat-root {
 
   .voice-speed-pill::after,
   .voice-resume::after,
-  .voice-transcript-toggle::after,
-  .voice-transcript-disclosure::after {
+  .voice-transcript-toggle::after {
     content: '';
     position: absolute;
     inset: -8px 0;
@@ -560,58 +563,59 @@ html.dark .chat-root {
   }
 }
 
-/* Voice recording and preview: F7 has no audio capsule component, so the
-   capsule and waveform are laid out here. Its controls are F7 Buttons. The
-   surrounding composer surface remains F7's. */
+/* Voice recording and preview live inside the F7 Messagebar's
+   .messagebar-area. The surrounding toolbar-pane structure never changes;
+   the middle slot switches from the textarea to a capsule with the same F7
+   glass background, radius and shadow as the composer input. */
 
-.voice-panel {
-  --voice-capsule-bg: color-mix(in srgb, var(--p-text-primary) 7%, var(--f7-messagebar-bg-color));
-  --voice-capsule-foreground: var(--p-text-primary);
-  padding: 8px 16px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: var(--f7-messagebar-bg-color);
-  color: var(--f7-text-color, var(--p-text-primary));
+.chat-messagebar.is-voice-capturing .messagebar-attachments {
+  display: none !important;
+}
+
+.chat-root .chat-messagebar.is-voice-capturing .messagebar-area {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.voice-composer-slot {
+  width: 100%;
+  min-width: 0;
 }
 
 .voice-record,
 .voice-preview {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.voice-preview {
-  gap: 8px;
-}
-
-.voice-preview-row {
-  display: flex;
   align-items: center;
-  gap: 8px;
+  width: 100%;
   min-width: 0;
 }
 
 .voice-capsule {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
   min-width: 0;
-  min-height: 48px;
-  padding: 2px 2px 2px 14px;
+  min-height: var(--f7-messagebar-textarea-height, 40px);
   box-sizing: border-box;
-  border-radius: 999px;
-  background: var(--voice-capsule-bg);
-  color: var(--voice-capsule-foreground);
+  border-radius: var(--f7-messagebar-textarea-border-radius, 24px);
+  background-color: var(--f7-messagebar-textarea-bg-color);
+  box-shadow: var(--f7-glass-shadow);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  color: var(--f7-messagebar-textarea-text-color, var(--f7-text-color));
 }
 
 .voice-capsule--recording {
+  gap: 8px;
   width: 100%;
-  padding-left: 16px;
+  padding: 2px 14px;
 }
 
 .voice-capsule--preview {
-  flex: 1;
-  padding: 2px 2px 2px 4px;
   gap: 0;
+  padding: 2px;
 }
 
 .record-waveform {
@@ -621,7 +625,7 @@ html.dark .chat-root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2px;
+  gap: 1px;
 }
 
 .record-bar {
@@ -652,102 +656,66 @@ html.dark .chat-root {
   background: var(--voice-accent);
 }
 
-.voice-record strong {
+.voice-preview[data-preview-state='sending'] .voice-capsule {
+  opacity: 0.72;
+}
+
+/* The transcript editor is an F7 Popover anchored above the transcript
+   button in the right toolbar pane. */
+
+.popover.voice-transcript-popover,
+.popover.voice-error-popover {
+  --f7-popover-width: min(330px, calc(100vw - 24px));
+}
+
+.voice-transcript-popover .popover-inner,
+.voice-error-popover .popover-inner {
+  padding: 0;
+}
+
+.voice-transcript-editor,
+.voice-error-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.voice-transcript-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p-text-secondary);
+}
+
+.voice-transcript-actions,
+.voice-error-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-error-content strong {
   font-size: 15px;
 }
 
-.voice-record p {
+.voice-error-content p {
   margin: 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--p-text-secondary);
 }
 
-.record-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.record-center {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.voice-record--connecting .record-main {
-  min-height: 48px;
-  padding: 2px 16px 2px 2px;
-  border-radius: 999px;
-  background: var(--voice-capsule-bg);
-}
-
-.voice-record--connecting .record-center {
-  align-items: flex-start;
-}
-
-.voice-record--connecting strong {
-  font-size: 14px;
-}
-
-.record-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 2px;
-}
-
-.voice-transcript-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.voice-transcript-disclosure {
-  align-self: flex-start;
-  width: auto;
-  flex: none;
-  margin-left: 52px;
-  overflow: visible;
-  --f7-button-padding-horizontal: 8px;
-  --f7-button-text-color: var(--p-text-secondary);
-  --f7-button-pressed-text-color: var(--p-text-secondary);
-  --f7-button-pressed-bg-color: color-mix(in srgb, var(--p-text-primary) 10%, transparent);
-}
-
-.voice-transcript-disclosure .f7-icons {
-  font-size: 14px;
-  line-height: 1;
-  transition: transform 160ms ease;
-}
-
-.voice-transcript-disclosure[aria-expanded='true'] .f7-icons {
-  transform: rotate(180deg);
-}
-
-.voice-transcript-body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.voice-preview[data-preview-state='sending'] .voice-capsule {
-  opacity: 0.72;
-}
-
 .p-field.transcript-field {
   width: 100%;
   height: auto;
-  min-height: 44px;
-  padding: 8px 10px;
+  min-height: 76px;
+  max-height: 132px;
+  padding: 10px 12px;
   resize: none;
   box-sizing: border-box;
   font-size: 16px;
+  line-height: 1.35;
 }
 /* Camera: F7 Sheet, with only the live preview and capture controls styled. */
 
@@ -927,8 +895,7 @@ html.dark .chat-root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .record-bar,
-  .voice-transcript-disclosure .f7-icons {
+  .record-bar {
     transition: none;
   }
 }
@@ -941,7 +908,6 @@ html.dark .chat-root {
 .voice-speed-pill:focus-visible,
 .voice-resume:focus-visible,
 .voice-transcript-toggle:focus-visible,
-.voice-transcript-disclosure:focus-visible,
 .voice-speed-option:focus-visible,
 .emoji-btn:focus-visible,
 .camera-shutter:focus-visible {
@@ -958,4 +924,24 @@ html.dark .chat-root {
 
 .voice-speed-option:focus-visible {
   outline-offset: -2px;
+}
+
+/* At the narrowest phone widths the three-pane composer cannot fit a
+   scrubbable waveform beside play, duration and send. Keep every action
+   inside the glass capsule and let the preview player collapse cleanly. */
+@media (max-width: 349.98px) {
+  .chat-root .chat-messagebar .voice-message--preview .voice-waveform {
+    display: none;
+  }
+
+  .chat-root .chat-messagebar .voice-message--preview .voice-player {
+    justify-content: space-between;
+    gap: 4px;
+  }
+}
+/* A phone-width F7 popover sits on a slightly darker sheet than the desktop
+   callout, so the shared secondary gray needs to be darker there. */
+html:not(.dark) .voice-transcript-title,
+html:not(.dark) .voice-error-content p {
+  color: #59595e;
 }
