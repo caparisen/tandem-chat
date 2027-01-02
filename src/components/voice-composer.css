@@ -13,15 +13,12 @@
   display: none !important;
 }
 
-/* F7's stock 1rem row gap; the supplied full-screen iPhone 16 crops show
-   the leading disc and the input separated by 0.770625rem. Keeping the F7 2.5rem
-   X and 2.5rem input leaves the reference row at x=28.5…364.5 at 24.5625rem. */
-.voice-composer .toolbar-inner {
-  gap: 0.770625rem;
-}
-
 .voice-composer .messagebar-area textarea {
   padding-right: calc(var(--voice-composer-action-width, var(--voice-composer-action-size)) + 0.5rem);
+}
+
+.voice-composer .toolbar-inner {
+  justify-content:flex-end
 }
 
 .voice-composer__action {
@@ -241,14 +238,6 @@ html.dark .voice-composer--preview .voice-composer__capsule--preview {
 
 html.dark .voice-composer {
   --f7-messagebar-textarea-bg-color: #1f1f1f;
-}
-
-html.dark .voice-composer .toolbar-pane {
-  background-color: #1f1f1f;
-}
-
-html.dark .voice-composer .messagebar-area textarea {
-  background-color: #1f1f1f;
 }
 
 .voice-composer--preview.is-scrubbing-preview .voice-composer__action {
